@@ -1,6 +1,8 @@
 extends Node2D
 
 const SData = preload("res://SpriteData.gd")
+const MTop = preload("res://MapTop.gd")
+const MBot = preload("res://MapBot.gd")
 
 var player_pos := Vector2(160, 118)
 var player_dir := Vector2.DOWN
@@ -9,7 +11,8 @@ var anim_t := 0.0
 var is_moving := false
 
 var sprites := {}
-var map_tex: ImageTexture
+var map_top: ImageTexture
+var map_bot: ImageTexture
 var status_text := "Memuat..."
 
 var dpad_id := -1
@@ -48,17 +51,28 @@ func _add_flipped(key: String, src: Image):
 	fl.flip_x()
 	sprites[key + "_l"] = _to_tex(fl)
 
+func _decode_rgb(w: int, h: int, hex: String) -> ImageTexture:
+	var img := Image.new()
+	img.create(w, h, false, Image.FORMAT_RGB8)
+	img.lock()
+	var idx := 0
+	for y in range(h):
+		for x in range(w):
+			var r := ("0x" + hex.substr(idx, 2)).hex_to_int()
+			var g := ("0x" + hex.substr(idx + 2, 2)).hex_to_int()
+			var b := ("0x" + hex.substr(idx + 4, 2)).hex_to_int()
+			img.set_pixel(x, y, Color8(r, g, b))
+			idx += 6
+	img.unlock()
+	return _to_tex(img)
+
 func _load_map():
-	var f := File.new()
-	if f.open("res://map_hd.png", File.READ) == OK:
-		var buf := f.get_buffer(f.get_len())
-		f.close()
-		var m_img := Image.new()
-		if m_img.load_png_from_buffer(buf) == OK:
-			map_tex = _to_tex(m_img)
-			status_text = "OK: Kaze HD Terrain (320x180)"
-			return
-	status_text = "INFO: Terrain Cadangan"
+	if MTop.HEX.length() < MTop.W * MTop.H * 6 or MBot.HEX.length() < MBot.W * MBot.H * 6:
+		status_text = "INFO: Terrain Cadangan"
+		return
+	map_top = _decode_rgb(MTop.W, MTop.H, MTop.HEX)
+	map_bot = _decode_rgb(MBot.W, MBot.H, MBot.HEX)
+	status_text = "OK: Kaze HD 320x180"
 
 func _load_sprites_from_data():
 	if SData.HEX.length() < SData.W * SData.H * 8:
@@ -158,8 +172,9 @@ func _process(delta):
 	update()
 
 func _draw():
-	if map_tex != null:
-		draw_texture_rect(map_tex, Rect2(0, 0, 320, 180), false)
+	if map_top != null and map_bot != null:
+		draw_texture_rect(map_top, Rect2(0, 0, 320, 90), false)
+		draw_texture_rect(map_bot, Rect2(0, 90, 320, 90), false)
 	else:
 		draw_rect(Rect2(0, 0, 320, 180), Color("2d5a27"))
 
@@ -200,3 +215,4 @@ func _draw():
 	draw_set_transform(Vector2(8, 14), 0.0, Vector2(0.55, 0.55))
 	draw_string(ui_font, Vector2.ZERO, status_text, Color.white)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
