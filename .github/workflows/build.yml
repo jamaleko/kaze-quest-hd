@@ -184,16 +184,20 @@ jobs:
                   bgm.append(lead + sub)
           save_wav("assets/bgm.wav", bgm)
 
-          w, h = 512, 512
-          raw = bytearray()
-          for y in range(h):
-              raw.append(0)
-              for x in range(w):
-                  raw.extend((56, 189, 248, 255))
-          def chunk(t, d):
-              return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
-          with open("icon.png", "wb") as f:
-              f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
+          if os.path.exists("assets/icon_app.png"):
+              Image.open("assets/icon_app.png").convert("RGBA").resize((512, 512), Image.NEAREST).save("icon.png")
+          else:
+              w, h = 512, 512
+              raw = bytearray()
+              for y in range(h):
+                  raw.append(0)
+                  for x in range(w):
+                      raw.extend((56, 189, 248, 255))
+              def chunk(t, d):
+                  return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+              with open("icon.png", "wb") as f:
+                  f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
+
           EOF
 
       - name: Import Assets & Cek Error GDScript
