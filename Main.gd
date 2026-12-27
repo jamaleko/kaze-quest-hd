@@ -2,19 +2,56 @@ extends Node2D
 
 const SData = preload("res://SpriteData.gd")
 
-var player_pos := Vector2(160, 96)
+var player_pos := Vector2(160, 100)
 var player_dir := Vector2.DOWN
 var player_speed := 75.0
 var anim_t := 0.0
 var is_moving := false
+var hp := 6
+var max_hp := 6
+var hurt_t := 0.0
+var atk_t := 0.0
+var score := 0
 
 var sprites := {}
-var status_text := "Memuat sprite..."
+var map_tex: ImageTexture
+var status_text := "Memuat..."
+var mobs := []
 
 var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
 var ui_font: Font
+var sfx_player: AudioStreamPlayer
+var sfx := {}
+
+func _make_sfx(freq1: float, freq2: float, dur: float, noise: bool) -> AudioStreamSample:
+	var rate := 11025
+	var samples := int(rate * dur)
+	var data := PoolByteArray()
+	data.resize(samples * 2)
+	var phase := 0.0
+	for i in range(samples):
+		var t := float(i) / float(samples)
+		var f := lerp(freq1, freq2, t)
+		phase += f / float(rate)
+		var w := sin(phase * TAU)
+		if noise:
+			w = lerp(w, randf() * 2.0 - 1.0, 0.65)
+		var amp := int(clamp(w * (1.0 - t) * 14000.0, -32000.0, 32000.0))
+		data[i * 2] = amp & 0xFF
+		data[i * 2 + 1] = (amp >> 8) & 0xFF
+	var st := AudioStreamSample.new()
+	st.format = AudioStreamSample.FORMAT_16_BITS
+	st.mix_rate = rate
+	st.stereo = false
+	st.data = data
+	return st
+
+func _play_sfx(name: String):
+	if sfx_player != null and sfx.has(name):
+		sfx_player.stream = sfx[name]
+		sfx_player.play()
 
 func _make_step_variant(src: Image, shift_left_leg: bool) -> Image:
 	var w := src.get_width()
@@ -46,10 +83,13 @@ func _add_flipped(key: String, src: Image):
 	fl.copy_from(src)
 	fl.flip_x()
 	sprites[key + "_l"] = _to_tex(fl)
+func _load_assets():
+	var m_img := Image.new()
+	if m_img.load("res://assets/map_grassland.png") == OK:
+		map_tex = _to_tex(m_img)
 
-func _load_sprites_from_data():
 	if SData.HEX.length() < SData.W * SData.H * 8:
-		status_text = "INFO: Data Sprite Kosong"
+		status_text = "INFO: Sprite Kosong"
 		return
 	var img := Image.new()
 	img.create(SData.W, SData.H, false, Image.FORMAT_RGBA8)
@@ -79,38 +119,70 @@ func _load_sprites_from_data():
 			raw_cells[names[r][c]] = cell
 			sprites[names[r][c]] = _to_tex(cell)
 
-	if raw_cells.has("h_down"):
-		sprites["h_down_w2"] = _to_tex(_make_step_variant(raw_cells["h_down"], false))
-	if raw_cells.has("h_side"):
-		var s_w1 := _make_step_variant(raw_cells["h_side"], true)
-		var s_w2 := _make_step_variant(raw_cells["h_side"], false)
-		sprites["h_side_w1"] = _to_tex(s_w1)
-		sprites["h_side_w2"] = _to_tex(s_w2)
-		_add_flipped("h_side", raw_cells["h_side"])
-		_add_flipped("h_side_w1", s_w1)
-		_add_flipped("h_side_w2", s_w2)
-	if raw_cells.has("h_up"):
-		sprites["h_up_w1"] = _to_tex(_make_step_variant(raw_cells["h_up"], true))
-		sprites["h_up_w2"] = _to_tex(_make_step_variant(raw_cells["h_up"], false))
+	sprites["h_down_w2"] = _to_tex(_make_step_variant(raw_cells["h_down"], false))
+	var s_w1 := _make_step_variant(raw_cells["h_side"], true)
+	var s_w2 := _make_step_variant(raw_cells["h_side"], false)
+	sprites["h_side_w1"] = _to_tex(s_w1)
+	sprites["h_side_w2"] = _to_tex(s_w2)
+	_add_flipped("h_side", raw_cells["h_side"])
+	_add_flipped("h_side_w1", s_w1)
+	_add_flipped("h_side_w2", s_w2)
+	sprites["h_up_w1"] = _to_tex(_make_step_variant(raw_cells["h_up"], true))
+	sprites["h_up_w2"] = _to_tex(_make_step_variant(raw_cells["h_up"], false))
+	_add_flipped("liz_idle", raw_cells["liz_idle"])
+	_add_flipped("liz_walk", raw_cells["liz_walk"])
+	status_text = "HP:" + str(hp) + "  KILL:0"
 
-	status_text = "OK: Sprite Utuh & Proporsional"
+func _spawn_mobs():
+	mobs = [
+		{"type": "liz", "pos": Vector2(245, 55), "hp": 3, "spd": 26.0, "hit": 0.0, "dir": -1.0},
+		{"type": "slime", "pos": Vector2(255, 135), "hp": 2, "spd": 20.0, "hit": 0.0, "dir": -1.0},
+		{"type": "bat", "pos": Vector2(85, 45), "hp": 2, "spd": 34.0, "hit": 0.0, "dir": 1.0}
+	]
 
 func _ready():
 	ui_font = Control.new().get_font("font")
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
+	sfx_player = AudioStreamPlayer.new()
+	add_child(sfx_player)
+	sfx["slash"] = _make_sfx(520.0, 140.0, 0.11, true)
+	sfx["hit"] = _make_sfx(260.0, 90.0, 0.10, true)
+	sfx["kill"] = _make_sfx(320.0, 680.0, 0.18, false)
+	sfx["hurt"] = _make_sfx(180.0, 65.0, 0.20, true)
 	btns["UP"] = Rect2(31, 113, 20, 20)
 	btns["DOWN"] = Rect2(31, 153, 20, 20)
 	btns["LEFT"] = Rect2(11, 133, 20, 20)
 	btns["RIGHT"] = Rect2(51, 133, 20, 20)
-	_load_sprites_from_data()
-
+	btns["A"] = Rect2(276, 134, 28, 28)
+	_load_assets()
+	_spawn_mobs()
 func _notification(what):
 	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
 		get_tree().quit()
 
+func _attack():
+	if atk_t > 0.0:
+		return
+	atk_t = 0.22
+	_play_sfx("slash")
+	var atk_pos := player_pos + player_dir * 16.0 + Vector2(0, -6)
+	for m in mobs:
+		if m["hp"] > 0 and m["pos"].distance_to(atk_pos) < 22.0:
+			m["hp"] -= 1
+			m["hit"] = 0.2
+			m["pos"] += (m["pos"] - player_pos).normalized() * 14.0
+			if m["hp"] <= 0:
+				score += 1
+				_play_sfx("kill")
+			else:
+				_play_sfx("hit")
+
 func _input(ev):
 	if ev is InputEventScreenTouch and ev.pressed:
+		if btns["A"].has_point(ev.position):
+			_attack()
+			return
 		var d := _dpad(ev.position)
 		if d != Vector2.ZERO:
 			dpad_id = ev.index
@@ -130,11 +202,15 @@ func _dpad(p: Vector2) -> Vector2:
 
 func _process(delta):
 	anim_t += delta
+	if atk_t > 0.0: atk_t = max(0.0, atk_t - delta)
+	if hurt_t > 0.0: hurt_t = max(0.0, hurt_t - delta)
+
 	var mv := touch_dir
 	if Input.is_action_pressed("ui_up"): mv.y -= 1
 	if Input.is_action_pressed("ui_down"): mv.y += 1
 	if Input.is_action_pressed("ui_left"): mv.x -= 1
 	if Input.is_action_pressed("ui_right"): mv.x += 1
+	if Input.is_action_just_pressed("ui_accept"): _attack()
 
 	is_moving = mv.length() > 0
 	if is_moving:
@@ -143,41 +219,70 @@ func _process(delta):
 		player_pos += mv * player_speed * delta
 		player_pos.x = clamp(player_pos.x, 16.0, 304.0)
 		player_pos.y = clamp(player_pos.y, 24.0, 168.0)
+
+	var alive := 0
+	for m in mobs:
+		if m["hp"] <= 0:
+			continue
+		alive += 1
+		if m["hit"] > 0.0: m["hit"] = max(0.0, m["hit"] - delta)
+		var to_p: Vector2 = player_pos - m["pos"]
+		if to_p.length() < 110.0 and to_p.length() > 8.0:
+			var step := to_p.normalized() * m["spd"] * delta
+			m["pos"] += step
+			m["dir"] = -1.0 if step.x < 0 else 1.0
+		if m["pos"].distance_to(player_pos) < 12.0 and hurt_t <= 0.0:
+			hp = max(1, hp - 1)
+			hurt_t = 0.8
+			_play_sfx("hurt")
+
+	if alive == 0:
+		_spawn_mobs()
+	status_text = "HP:" + str(hp) + "/" + str(max_hp) + "  KILL:" + str(score)
 	update()
 
 func _draw():
-	draw_rect(Rect2(0, 0, 320, 180), Color("1e2430"))
-	draw_rect(Rect2(player_pos + Vector2(-6, -2), Vector2(12, 4)), Color(0, 0, 0, 0.45))
+	if map_tex != null:
+		draw_texture_rect(map_tex, Rect2(0, 0, 320, 180), false)
+	else:
+		draw_rect(Rect2(0, 0, 320, 180), Color("2d5a27"))
 
 	var phase := int(anim_t * 10.0) % 4
+	for m in mobs:
+		if m["hp"] <= 0:
+			continue
+		draw_rect(Rect2(m["pos"] + Vector2(-5, -2), Vector2(10, 3)), Color(0, 0, 0, 0.45))
+		var mk: String = m["type"]
+		if mk == "liz":
+			mk = "liz_walk" if phase % 2 == 1 else "liz_idle"
+			if m["dir"] < 0: mk += "_l"
+		if sprites.has(mk):
+			var mt: Texture = sprites[mk]
+			var msz := mt.get_size() * 0.72
+			var col := Color(1, 0.4, 0.4) if m["hit"] > 0.0 else Color.white
+			draw_texture_rect(mt, Rect2(m["pos"].x - msz.x * 0.5, m["pos"].y - msz.y, msz.x, msz.y), false, col)
+
+	draw_rect(Rect2(player_pos + Vector2(-6, -2), Vector2(12, 4)), Color(0, 0, 0, 0.45))
 	var hk := "h_down"
 	if abs(player_dir.x) > abs(player_dir.y):
-		if not is_moving: hk = "h_side"
-		elif phase == 1: hk = "h_side_w1"
-		elif phase == 3: hk = "h_side_w2"
-		else: hk = "h_side"
-		if player_dir.x < 0:
-			hk += "_l"
+		hk = "h_side_w1" if (is_moving and phase == 1) else ("h_side_w2" if (is_moving and phase == 3) else "h_side")
+		if player_dir.x < 0: hk += "_l"
 	elif player_dir.y < 0:
-		if not is_moving: hk = "h_up"
-		elif phase == 1: hk = "h_up_w1"
-		elif phase == 3: hk = "h_up_w2"
-		else: hk = "h_up"
+		hk = "h_up_w1" if (is_moving and phase == 1) else ("h_up_w2" if (is_moving and phase == 3) else "h_up")
 	else:
-		if not is_moving: hk = "h_down"
-		elif phase == 1: hk = "h_down_w1"
-		elif phase == 3: hk = "h_down_w2"
-		else: hk = "h_down"
+		hk = "h_down_w1" if (is_moving and phase == 1) else ("h_down_w2" if (is_moving and phase == 3) else "h_down")
 
 	if sprites.has(hk):
 		var tex: Texture = sprites[hk]
 		var sz := tex.get_size() * 0.75
-		var r := Rect2(player_pos.x - sz.x * 0.5, player_pos.y - sz.y, sz.x, sz.y)
-		draw_texture_rect(tex, r, false)
-	else:
-		draw_rect(Rect2(player_pos - Vector2(6, 16), Vector2(12, 16)), Color("38bdf8"))
+		var pcol := Color(1, 0.5, 0.5, 0.7) if hurt_t > 0.0 else Color.white
+		draw_texture_rect(tex, Rect2(player_pos.x - sz.x * 0.5, player_pos.y - sz.y, sz.x, sz.y), false, pcol)
 
-	for k in ["UP", "DOWN", "LEFT", "RIGHT"]:
+	if atk_t > 0.0:
+		var sp := player_pos + player_dir * 14.0 + Vector2(0, -8)
+		draw_circle(sp, 9.0, Color(1, 1, 0.7, 0.65))
+
+	for k in ["UP", "DOWN", "LEFT", "RIGHT", "A"]:
 		draw_rect(btns[k], Color(1, 1, 1, 0.25))
 		draw_rect(btns[k], Color(1, 1, 1, 0.6), false)
 
