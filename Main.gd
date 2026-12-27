@@ -1,12 +1,14 @@
 extends Node2D
 
+const SData = preload("res://SpriteData.gd")
+
 var player_pos := Vector2(160, 90)
 var player_dir := Vector2.DOWN
 var player_speed := 75.0
 var anim_t := 0.0
 var is_moving := false
 
-var tex_hero: Texture
+var sprites := {}
 var status_text := "Memuat sprite..."
 
 var dpad_id := -1
@@ -14,30 +16,48 @@ var touch_dir := Vector2.ZERO
 var btns := {}
 var ui_font: Font
 
+func _load_sprites_from_data():
+	if SData.HEX.length() < SData.W * SData.H * 8:
+		status_text = "INFO: Data Sprite Kosong"
+		return
+	var img := Image.new()
+	img.create(SData.W, SData.H, false, Image.FORMAT_RGBA8)
+	img.lock()
+	var idx := 0
+	var hex: String = SData.HEX
+	for y in range(SData.H):
+		for x in range(SData.W):
+			var c := Color(hex.substr(idx, 8))
+			img.set_pixel(x, y, c)
+			idx += 8
+	img.unlock()
+
+	var cw := SData.W / 4
+	var ch := SData.H / 2
+	var names := [
+		["h_down", "h_walk", "h_side", "h_up"],
+		["liz_idle", "liz_walk", "slime", "bat"]
+	]
+	for r in range(2):
+		for c in range(4):
+			var cell := img.get_rect(Rect2(c * cw, r * ch, cw, ch))
+			var used := cell.get_used_rect()
+			if used.size.x > 0 and used.size.y > 0:
+				cell = cell.get_rect(used)
+			var t := ImageTexture.new()
+			t.create_from_image(cell, 0)
+			sprites[names[r][c]] = t
+	status_text = "OK: Sprite HD Aktif!"
+
 func _ready():
 	ui_font = Control.new().get_font("font")
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
-
 	btns["UP"] = Rect2(31, 113, 20, 20)
 	btns["DOWN"] = Rect2(31, 153, 20, 20)
 	btns["LEFT"] = Rect2(11, 133, 20, 20)
 	btns["RIGHT"] = Rect2(51, 133, 20, 20)
-
-	var img := Image.new()
-	if img.load("res://assets/sprites_sheet.png") == OK:
-		var cw := img.get_width() / 4
-		var ch := img.get_height() / 2
-		var cell := img.get_rect(Rect2(0, 0, cw, ch))
-		var used := cell.get_used_rect()
-		if used.size.x > 0 and used.size.y > 0:
-			cell = cell.get_rect(used)
-		var t := ImageTexture.new()
-		t.create_from_image(cell, 0)
-		tex_hero = t
-		status_text = "OK: Sprite Karakter Terbaca"
-	else:
-		status_text = "INFO: Pakai Kotak Fallback"
+	_load_sprites_from_data()
 
 func _notification(what):
 	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -83,11 +103,21 @@ func _draw():
 	draw_rect(Rect2(0, 0, 320, 180), Color("1e2430"))
 	draw_rect(Rect2(player_pos + Vector2(-5, 6), Vector2(10, 3)), Color(0, 0, 0, 0.4))
 
-	var bob := -1.0 if (is_moving and int(anim_t * 8.0) % 2 == 1) else 0.0
-	if tex_hero:
-		var flip := player_dir.x < 0
-		var r := Rect2(player_pos.x + (10 if flip else -10), player_pos.y - 13 + bob, -20 if flip else 20, 22)
-		draw_texture_rect(tex_hero, r, false)
+	var step := int(anim_t * 8.0) % 2 == 1
+	var hk := "h_down"
+	var flip := false
+	if abs(player_dir.x) > abs(player_dir.y):
+		hk = "h_side"
+		flip = player_dir.x < 0
+	elif player_dir.y < 0:
+		hk = "h_up"
+	elif is_moving and step:
+		hk = "h_walk"
+
+	var bob := -1.0 if (is_moving and step) else 0.0
+	if sprites.has(hk):
+		var r := Rect2(player_pos.x + (11 if flip else -11), player_pos.y - 14 + bob, -22 if flip else 22, 24)
+		draw_texture_rect(sprites[hk], r, false)
 	else:
 		draw_rect(Rect2(player_pos - Vector2(6, 8), Vector2(12, 16)), Color("38bdf8"))
 
