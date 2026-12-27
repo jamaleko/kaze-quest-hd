@@ -2,7 +2,7 @@ extends Node2D
 
 const SData = preload("res://SpriteData.gd")
 
-var player_pos := Vector2(160, 90)
+var player_pos := Vector2(160, 96)
 var player_dir := Vector2.DOWN
 var player_speed := 75.0
 var anim_t := 0.0
@@ -15,6 +15,29 @@ var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
 var ui_font: Font
+
+func _make_step_variant(src: Image, shift_left_leg: bool) -> Image:
+	var w := src.get_width()
+	var h := src.get_height()
+	var out := src.duplicate()
+	out.lock()
+	src.lock()
+	var leg_top := int(h * 0.72)
+	var x_start := 0 if shift_left_leg else (w / 2)
+	var x_end := (w / 2) if shift_left_leg else w
+	for y in range(leg_top, h):
+		for x in range(x_start, x_end):
+			var sy := y + 2
+			var col := src.get_pixel(x, sy) if sy < h else Color(0, 0, 0, 0)
+			out.set_pixel(x, y, col)
+	src.unlock()
+	out.unlock()
+	return out
+
+func _to_tex(im: Image) -> ImageTexture:
+	var t := ImageTexture.new()
+	t.create_from_image(im, 0)
+	return t
 
 func _load_sprites_from_data():
 	if SData.HEX.length() < SData.W * SData.H * 8:
@@ -38,19 +61,26 @@ func _load_sprites_from_data():
 	var cw := SData.W / 4
 	var ch := SData.H / 2
 	var names := [
-		["h_down", "h_walk", "h_side", "h_up"],
+		["h_down", "h_down_w1", "h_side", "h_up"],
 		["liz_idle", "liz_walk", "slime", "bat"]
 	]
+	var raw_cells := {}
 	for r in range(2):
 		for c in range(4):
 			var cell := img.get_rect(Rect2(c * cw, r * ch, cw, ch))
-			var used := cell.get_used_rect()
-			if used.size.x > 0 and used.size.y > 0:
-				cell = cell.get_rect(used)
-			var t := ImageTexture.new()
-			t.create_from_image(cell, 0)
-			sprites[names[r][c]] = t
-	status_text = "OK: Sprite HD Aktif!"
+			raw_cells[names[r][c]] = cell
+			sprites[names[r][c]] = _to_tex(cell)
+
+	if raw_cells.has("h_down"):
+		sprites["h_down_w2"] = _to_tex(_make_step_variant(raw_cells["h_down"], false))
+	if raw_cells.has("h_side"):
+		sprites["h_side_w1"] = _to_tex(_make_step_variant(raw_cells["h_side"], true))
+		sprites["h_side_w2"] = _to_tex(_make_step_variant(raw_cells["h_side"], false))
+	if raw_cells.has("h_up"):
+		sprites["h_up_w1"] = _to_tex(_make_step_variant(raw_cells["h_up"], true))
+		sprites["h_up_w2"] = _to_tex(_make_step_variant(raw_cells["h_up"], false))
+
+	status_text = "OK: Sprite Utuh & Proporsional"
 
 func _ready():
 	ui_font = Control.new().get_font("font")
@@ -99,30 +129,45 @@ func _process(delta):
 		player_dir = mv
 		player_pos += mv * player_speed * delta
 		player_pos.x = clamp(player_pos.x, 16.0, 304.0)
-		player_pos.y = clamp(player_pos.y, 16.0, 164.0)
+		player_pos.y = clamp(player_pos.y, 24.0, 168.0)
 	update()
 
 func _draw():
 	draw_rect(Rect2(0, 0, 320, 180), Color("1e2430"))
-	draw_rect(Rect2(player_pos + Vector2(-5, 6), Vector2(10, 3)), Color(0, 0, 0, 0.4))
+	draw_rect(Rect2(player_pos + Vector2(-6, -2), Vector2(12, 4)), Color(0, 0, 0, 0.45))
 
-	var step := int(anim_t * 8.0) % 2 == 1
+	var phase := int(anim_t * 10.0) % 4
 	var hk := "h_down"
 	var flip := false
 	if abs(player_dir.x) > abs(player_dir.y):
-		hk = "h_side"
 		flip = player_dir.x < 0
+		if not is_moving: hk = "h_side"
+		elif phase == 1: hk = "h_side_w1"
+		elif phase == 3: hk = "h_side_w2"
+		else: hk = "h_side"
 	elif player_dir.y < 0:
-		hk = "h_up"
-	elif is_moving and step:
-		hk = "h_walk"
-
-	var bob := -1.0 if (is_moving and step) else 0.0
-	if sprites.has(hk):
-		var r := Rect2(player_pos.x + (11 if flip else -11), player_pos.y - 14 + bob, -22 if flip else 22, 24)
-		draw_texture_rect(sprites[hk], r, false)
+		if not is_moving: hk = "h_up"
+		elif phase == 1: hk = "h_up_w1"
+		elif phase == 3: hk = "h_up_w2"
+		else: hk = "h_up"
 	else:
-		draw_rect(Rect2(player_pos - Vector2(6, 8), Vector2(12, 16)), Color("38bdf8"))
+		if not is_moving: hk = "h_down"
+		elif phase == 1: hk = "h_down_w1"
+		elif phase == 3: hk = "h_down_w2"
+		else: hk = "h_down"
+
+	if sprites.has(hk):
+		var tex: Texture = sprites[hk]
+		var sz := tex.get_size() * 0.55
+		var r := Rect2(
+			player_pos.x + (sz.x * 0.5 if flip else -sz.x * 0.5),
+			player_pos.y - sz.y,
+			-sz.x if flip else sz.x,
+			sz.y
+		)
+		draw_texture_rect(tex, r, false)
+	else:
+		draw_rect(Rect2(player_pos - Vector2(6, 16), Vector2(12, 16)), Color("38bdf8"))
 
 	for k in ["UP", "DOWN", "LEFT", "RIGHT"]:
 		draw_rect(btns[k], Color(1, 1, 1, 0.25))
