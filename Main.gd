@@ -1,6 +1,11 @@
 extends Node2D
 
 const SData = preload("res://SpriteData.gd")
+const SAVE_PATH := "user://kazequesthd_save.json"
+
+var game_state := "TITLE"
+var bgm_enabled := true
+var has_save := false
 
 var room_id := "m1"
 var visited_rooms := {"m1": true}
@@ -55,6 +60,7 @@ var map_bot: ImageTexture
 var arrows := []
 var enemies := []
 var sfx := {}
+var bgm_player: AudioStreamPlayer
 
 var dpad_id := -1
 var touch_dir := Vector2.ZERO
@@ -71,6 +77,56 @@ func _alive_enemies() -> int:
         if e["hp"] > 0:
             c += 1
     return c
+
+func _save_game():
+    var data := {
+        "room_id": room_id, "px": player_pos.x, "py": player_pos.y,
+        "hp": player_hp, "max_hp": player_max_hp, "dmg": sword_dmg, "arr": max_arrows,
+        "seals": seals, "chests": opened_chests, "visited": visited_rooms, "bgm": bgm_enabled
+    }
+    var f := File.new()
+    if f.open(SAVE_PATH, File.WRITE) == OK:
+        f.store_string(to_json(data))
+        f.close()
+        has_save = true
+
+func _load_save_data() -> bool:
+    var f := File.new()
+    if not f.file_exists(SAVE_PATH):
+        return false
+    if f.open(SAVE_PATH, File.READ) != OK:
+        return false
+    var res = parse_json(f.get_as_text())
+    f.close()
+    if typeof(res) != TYPE_DICTIONARY:
+        return false
+    bgm_enabled = bool(res.get("bgm", true))
+    player_max_hp = int(res.get("max_hp", 6))
+    player_hp = clamp(int(res.get("hp", 6)), 2, player_max_hp)
+    sword_dmg = int(res.get("dmg", 1))
+    max_arrows = int(res.get("arr", 3))
+    seals = res.get("seals", {"emerald": false, "sun": false})
+    opened_chests = res.get("chests", {})
+    visited_rooms = res.get("visited", {"m1": true})
+    var saved_room := str(res.get("room_id", "m1"))
+    var sp := Vector2(float(res.get("px", 160)), float(res.get("py", 118)))
+    _enter_room(saved_room, sp, false)
+    return true
+
+func _sync_bgm():
+    if bgm_player == null:
+        return
+    if game_won or not bgm_enabled:
+        if bgm_player.playing:
+            bgm_player.stop()
+    else:
+        if not bgm_player.playing:
+            bgm_player.play()
+func _draw_centered(y: float, txt: String, sc: float, col: Color):
+    var w := ui_font.get_string_size(txt).x * sc
+    draw_set_transform(Vector2(160.0 - w * 0.5, y), 0.0, Vector2(sc, sc))
+    draw_string(ui_font, Vector2.ZERO, txt, col)
+    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 func _blocked(x: float, y: float) -> bool:
     if room_id == "m1":
@@ -90,11 +146,9 @@ func _blocked(x: float, y: float) -> bool:
     if x > 308.0 and not (ex.has("RIGHT") and y > 55.0 and y < 145.0): return true
     if room_id == "m2" and (x < 118.0 or x > 205.0): return true
     if room_id == "m3" and y < 48.0 and (not seals["emerald"] or not seals["sun"]): return true
-    # m4: Sungai tengah (x 135..185), hanya bisa lewat jembatan kayu (y 78..106)
     if room_id == "m4":
         if (y < 46.0 or y > 134.0) and (x < 125.0 or x > 195.0): return true
         if x > 135.0 and x < 185.0 and (y < 78.0 or y > 106.0): return true
-    # m6: Air rawa (hanya daratan jalan, jembatan atas/kiri/kanan, batu pijakan & pulau altar)
     if room_id == "m6":
         if y > 162.0 or x < 24.0 or x > 296.0: return true
         var on_top_bridge := (x > 144.0 and x < 176.0 and y < 66.0)
@@ -103,15 +157,12 @@ func _blocked(x: float, y: float) -> bool:
         var on_stones_altar := (x > 108.0 and x < 212.0 and y >= 72.0 and y <= 156.0)
         if not (on_top_bridge or on_mid_strip or on_side_paths or on_stones_altar):
             return true
-    # m9: Saluran air oasis kiri & kanan di kuil pasir
     if room_id == "m9":
         if y < 36.0: return true
         if y > 44.0 and y < 122.0 and ((x > 74.0 and x < 108.0) or (x > 212.0 and x < 246.0)): return true
         if y > 92.0 and y < 122.0 and ((x > 22.0 and x < 134.0) or (x > 186.0 and x < 298.0)): return true
-    # m10: Gerbang monolit atas terbuka begitu bos kalah (_alive_enemies() == 0)
     if room_id == "m10":
         if y < 44.0 and (_alive_enemies() > 0 or x < 142.0 or x > 178.0): return true
-    # m11: Kolam refleksi teratai di tengah bawah
     if room_id == "m11":
         if y < 34.0: return true
         if x > 106.0 and x < 214.0 and y > 106.0 and y < 144.0: return true
@@ -163,7 +214,7 @@ func _decode_rgb(w: int, h: int, hex: String) -> ImageTexture:
     img.unlock()
     return _to_tex(img)
 
-func _enter_room(rid: String, spawn_p: Vector2):
+func _enter_room(rid: String, spawn_p: Vector2, do_save: bool = true):
     room_id = rid
     visited_rooms[rid] = true
     player_pos = spawn_p
@@ -180,10 +231,12 @@ func _enter_room(rid: String, spawn_p: Vector2):
             map_bot = _decode_rgb(b_res.W, b_res.H, b_res.HEX)
     _spawn_room_enemies()
     _show_msg(room_names.get(rid, rid))
+    if do_save:
+        _save_game()
 
 func _spawn_room_enemies():
     enemies.clear()
-    if rid_is_safe():
+    if room_id == "m3" or room_id == "m11":
         return
     if room_id == "m10":
         enemies.append({"type": "liz", "pos": Vector2(160, 82), "hp": 14, "max_hp": 14, "spd": 34.0, "dir": Vector2.DOWN, "ai_t": 0.0, "hit_t": 0.0, "boss": true})
@@ -201,9 +254,6 @@ func _spawn_room_enemies():
     var list: Array = pool.get(room_id, [])
     for item in list:
         enemies.append({"type": item[0], "pos": item[1], "hp": item[2], "max_hp": item[2], "spd": item[3], "dir": Vector2.DOWN, "ai_t": 0.4, "hit_t": 0.0, "boss": false})
-
-func rid_is_safe() -> bool:
-    return room_id == "m3" or room_id == "m11"
 
 func _load_sprites_from_data():
     if SData.HEX.length() < SData.W * SData.H * 8:
@@ -259,7 +309,7 @@ func _setup_color_grade():
     we.environment = env
     add_child(we)
 
-func _load_sfx():
+func _load_audio():
     for k in ["slash", "bow", "hit", "hurt"]:
         var path: String = "res://assets/" + str(k) + ".wav"
         if ResourceLoader.exists(path):
@@ -267,10 +317,32 @@ func _load_sfx():
             p.stream = load(path)
             add_child(p)
             sfx[k] = p
+    if ResourceLoader.exists("res://assets/bgm.wav"):
+        var st = load("res://assets/bgm.wav")
+        if st is AudioStreamSample:
+            st.loop_mode = AudioStreamSample.LOOP_FORWARD
+            st.loop_begin = 0
+            st.loop_end = st.data.size() / 2
+        bgm_player = AudioStreamPlayer.new()
+        bgm_player.stream = st
+        bgm_player.volume_db = -6.0
+        add_child(bgm_player)
 
 func _play_sfx(k: String):
     if sfx.has(k) and sfx[k] != null:
         sfx[k].play()
+func _start_new_game():
+    game_won = false
+    opened_chests.clear()
+    seals = {"emerald": false, "sun": false}
+    player_max_hp = 6
+    player_hp = 6
+    sword_dmg = 1
+    max_arrows = 3
+    visited_rooms = {"m1": true}
+    game_state = "PLAY"
+    _enter_room("m1", Vector2(160, 118), true)
+    _sync_bgm()
 
 func _ready():
     var c := Control.new()
@@ -286,12 +358,26 @@ func _ready():
     btns["BOW"] = Rect2(252, 148, 22, 22)
     _load_sprites_from_data()
     _setup_color_grade()
-    _load_sfx()
-    _enter_room("m1", Vector2(160, 118))
+    _load_audio()
+    has_save = _load_save_data()
+    if not has_save:
+        _enter_room("m1", Vector2(160, 118), false)
+    game_state = "TITLE"
+    game_won = false
+    _sync_bgm()
 
 func _notification(what):
-    if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
-        get_tree().quit()
+    if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST or what == MainLoop.NOTIFICATION_WM_QUIT_REQUEST:
+        if game_state == "PLAY" and not game_won:
+            dpad_id = -1
+            touch_dir = Vector2.ZERO
+            game_state = "PAUSE"
+            _save_game()
+        elif game_state == "PAUSE":
+            game_state = "PLAY"
+        else:
+            _save_game()
+            get_tree().quit()
 
 func _do_sword():
     if atk_t > 0.0:
@@ -316,17 +402,40 @@ func _do_bow():
     arrows.append({"pos": player_pos + Vector2(0, -8) + aim * 8.0, "dir": aim, "life": 1.2})
 
 func _input(ev):
+    if not (ev is InputEventScreenTouch or ev is InputEventScreenDrag):
+        return
+    if game_state == "TITLE":
+        if ev is InputEventScreenTouch and ev.pressed:
+            if has_save and Rect2(95, 96, 130, 20).has_point(ev.position):
+                _load_save_data()
+                game_state = "PLAY"
+                game_won = false
+                _sync_bgm()
+            elif Rect2(95, 122 if has_save else 104, 130, 20).has_point(ev.position):
+                _start_new_game()
+            elif Rect2(115, 148 if has_save else 132, 90, 18).has_point(ev.position):
+                bgm_enabled = not bgm_enabled
+                _sync_bgm()
+        return
+    if game_state == "PAUSE":
+        if ev is InputEventScreenTouch and ev.pressed:
+            if Rect2(95, 58, 130, 19).has_point(ev.position):
+                game_state = "PLAY"
+            elif Rect2(95, 82, 130, 19).has_point(ev.position):
+                bgm_enabled = not bgm_enabled
+                _sync_bgm()
+                _save_game()
+            elif Rect2(95, 106, 130, 19).has_point(ev.position):
+                _start_new_game()
+            elif Rect2(95, 130, 130, 19).has_point(ev.position):
+                _save_game()
+                get_tree().quit()
+        return
     if game_won:
-        if ev is InputEventScreenTouch and ev.pressed and Rect2(105, 134, 110, 22).has_point(ev.position):
+        if ev is InputEventScreenTouch and ev.pressed and Rect2(100, 134, 120, 22).has_point(ev.position):
             game_won = false
-            opened_chests.clear()
-            seals = {"emerald": false, "sun": false}
-            player_max_hp = 6
-            player_hp = 6
-            sword_dmg = 1
-            max_arrows = 3
-            visited_rooms = {"m1": true}
-            _enter_room("m1", Vector2(160, 118))
+            game_state = "TITLE"
+            _sync_bgm()
         return
     if ev is InputEventScreenTouch and ev.pressed:
         if btns["ATK"].has_point(ev.position):
@@ -351,7 +460,6 @@ func _dpad(p: Vector2) -> Vector2:
     if btns["LEFT"].has_point(p): return Vector2.LEFT
     if btns["RIGHT"].has_point(p): return Vector2.RIGHT
     return Vector2.ZERO
-
 func _check_room_events():
     var ex: Dictionary = room_exits.get(room_id, {})
     var up_limit := 43.0 if room_id == "m10" else 14.0
@@ -381,32 +489,41 @@ func _check_room_events():
         player_hp = player_max_hp
         _play_sfx("bow")
         _show_msg("Peti: +1 Kotak Nyawa!")
+        _save_game()
     if room_id == "m5" and not opened_chests.has("m5") and player_pos.distance_to(Vector2(86, 86)) < 18.0:
         opened_chests["m5"] = true
         max_arrows = 5
         _play_sfx("bow")
         _show_msg("Peti: Busur Cepat (5 Panah)!")
+        _save_game()
     if room_id == "m7" and not opened_chests.has("m7") and player_pos.distance_to(Vector2(215, 76)) < 18.0:
         opened_chests["m7"] = true
         sword_dmg = 2
         _play_sfx("bow")
         _show_msg("Peti: Pedang Api (2x Damage)!")
+        _save_game()
     if room_id == "m11" and not game_won and player_pos.distance_to(Vector2(160, 62)) < 24.0:
         game_won = true
         player_hp = player_max_hp
         _play_sfx("bow")
+        _sync_bgm()
     var alive_cnt := _alive_enemies()
     if room_id == "m6" and alive_cnt == 0 and not seals["emerald"] and player_pos.distance_to(Vector2(160, 128)) < 22.0:
         seals["emerald"] = true
         _play_sfx("bow")
         _show_msg("SEGEL ZAMRUD AKTIF! (1/2)")
+        _save_game()
     if room_id == "m9" and alive_cnt == 0 and not seals["sun"] and player_pos.distance_to(Vector2(160, 64)) < 24.0:
         seals["sun"] = true
         _play_sfx("bow")
         _show_msg("SEGEL MATAHARI AKTIF! (2/2)")
+        _save_game()
 
 func _process(delta: float):
     anim_t += delta
+    if game_state != "PLAY" or game_won:
+        update()
+        return
     if hurt_t > 0.0: hurt_t -= delta
     if atk_t > 0.0: atk_t -= delta
     if msg_t > 0.0: msg_t -= delta
@@ -478,6 +595,11 @@ func _process(delta: float):
                 _enter_room("m1", Vector2(160, 118))
                 _show_msg("Kalah! Kembali ke Gerbang Awal")
     update()
+func _draw_btn_box(r: Rect2, fill: Color, border: Color, label: String, sc: float):
+    draw_rect(Rect2(r.position + Vector2(0, 2), r.size), Color(0, 0, 0, 0.55))
+    draw_rect(r, fill)
+    draw_rect(r, border, false)
+    _draw_centered(r.position.y + r.size.y * 0.68, label, sc, Color.white)
 
 func _draw():
     if map_top != null and map_bot != null:
@@ -485,6 +607,21 @@ func _draw():
         draw_texture_rect(map_bot, Rect2(0, 90, 320, 90), false)
     else:
         draw_rect(Rect2(0, 0, 320, 180), Color("2d5a27"))
+
+    if game_state == "TITLE":
+        draw_rect(Rect2(0, 0, 320, 180), Color(0.04, 0.04, 0.09, 0.58))
+        var bob := sin(anim_t * 3.0) * 2.5
+        _draw_centered(42.0 + bob + 2.0, "KAZE QUEST HD", 1.35, Color(0, 0, 0, 0.8))
+        _draw_centered(42.0 + bob, "KAZE QUEST HD", 1.35, Color("fde047"))
+        _draw_centered(60.0 + bob, "Legenda Dua Segel Angin", 0.58, Color("bae6fd"))
+        if has_save:
+            _draw_btn_box(Rect2(95, 96, 130, 20), Color("059669"), Color("a7f3d0"), "LANJUTKAN", 0.65)
+            _draw_btn_box(Rect2(95, 122, 130, 20), Color("d97706"), Color("fef08a"), "MULAI BARU", 0.65)
+            _draw_btn_box(Rect2(115, 148, 90, 18), Color("334155"), Color("94a3b8"), "BGM: " + ("ON" if bgm_enabled else "OFF"), 0.55)
+        else:
+            _draw_btn_box(Rect2(95, 104, 130, 20), Color("d97706"), Color("fef08a"), "MULAI PETUALANGAN", 0.62)
+            _draw_btn_box(Rect2(115, 132, 90, 18), Color("334155"), Color("94a3b8"), "BGM: " + ("ON" if bgm_enabled else "OFF"), 0.55)
+        return
 
     var chest_spots := {"m2": Vector2(138, 96), "m5": Vector2(86, 86), "m7": Vector2(215, 76)}
     if chest_spots.has(room_id):
@@ -509,17 +646,16 @@ func _draw():
         var ek: String = e["type"]
         if ek == "liz":
             ek = "liz_walk" if int(anim_t * 6.0) % 2 == 1 else "liz_idle"
-        var bob := sin(anim_t * 8.0) * 2.0 if e["type"] == "bat" else 0.0
+        var bob_e := sin(anim_t * 8.0) * 2.0 if e["type"] == "bat" else 0.0
         var col := Color(1, 0.3, 0.3) if e["hit_t"] > 0.0 else (Color(1.0, 0.65, 0.35) if e["boss"] else Color.white)
         if sprites.has(ek):
             var etex = sprites[ek]
             var esz = etex.get_size() * sc
-            draw_texture_rect(etex, Rect2(e["pos"].x - esz.x * 0.5, e["pos"].y - esz.y - bob, esz.x, esz.y), false, col)
+            draw_texture_rect(etex, Rect2(e["pos"].x - esz.x * 0.5, e["pos"].y - esz.y - bob_e, esz.x, esz.y), false, col)
         if e["boss"]:
             var bw := 60.0 * (float(e["hp"]) / float(e["max_hp"]))
             draw_rect(Rect2(130, 18, 60, 4), Color(0.1, 0.1, 0.1, 0.8))
             draw_rect(Rect2(130, 18, bw, 4), Color("ef4444"))
-
     draw_rect(Rect2(player_pos + Vector2(-6, -2), Vector2(12, 4)), Color(0, 0, 0, 0.45))
 
     var phase := int(anim_t * 10.0) % 4
@@ -592,19 +728,28 @@ func _draw():
         var mcol := Color("38bdf8") if rid == room_id else Color(0.85, 0.9, 0.95, 0.65)
         draw_rect(Rect2(rx, ry, 5.5, 3.8), mcol)
 
-    if msg_t > 0.0 and msg_text != "":
-        draw_rect(Rect2(60, 156, 200, 16), Color(0, 0, 0, 0.65))
-        draw_set_transform(Vector2(68, 167), 0.0, Vector2(0.55, 0.55))
-        draw_string(ui_font, Vector2.ZERO, msg_text, Color("fef08a"))
-        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-    for k in ["UP", "DOWN", "LEFT", "RIGHT"]:
-        draw_rect(btns[k], Color(1, 1, 1, 0.22))
-        draw_rect(btns[k], Color(1, 1, 1, 0.55), false)
+    if msg_t > 0.0 and msg_text != "" and not game_won and game_state == "PLAY":
+        draw_rect(Rect2(60, 156, 200, 16), Color(0, 0, 0, 0.68))
+        draw_rect(Rect2(60, 156, 200, 16), Color(1, 1, 1, 0.35), false)
+        _draw_centered(167.0, msg_text, 0.55, Color("fef08a"))
+    draw_circle(Vector2(41, 143), 31.0, Color(0.05, 0.06, 0.1, 0.32))
+    draw_rect(Rect2(31, 133, 20, 20), Color(0.12, 0.14, 0.2, 0.78))
+    var dpad_map := {
+        "UP": [Vector2.UP, PoolVector2Array([Vector2(41, 117), Vector2(36, 125), Vector2(46, 125)])],
+        "DOWN": [Vector2.DOWN, PoolVector2Array([Vector2(41, 169), Vector2(36, 161), Vector2(46, 161)])],
+        "LEFT": [Vector2.LEFT, PoolVector2Array([Vector2(15, 143), Vector2(23, 138), Vector2(23, 148)])],
+        "RIGHT": [Vector2.RIGHT, PoolVector2Array([Vector2(67, 143), Vector2(59, 138), Vector2(59, 148)])]
+    }
+    for k in dpad_map.keys():
+        var r_d: Rect2 = btns[k]
+        var active: bool = (touch_dir == dpad_map[k][0])
+        draw_rect(r_d, Color("38bdf8") if active else Color(0.14, 0.16, 0.24, 0.82))
+        draw_rect(r_d, Color(1, 1, 1, 0.65), false)
+        draw_colored_polygon(dpad_map[k][1], Color.white if active else Color(0.85, 0.9, 1.0, 0.85))
 
     var btn_styles := {
-        "ATK": {"label": "A", "col": Color("dc2626"), "ring": Color("fecaca"), "pressed": atk_t > 0.0},
-        "BOW": {"label": "B", "col": Color("2563eb"), "ring": Color("bfdbfe"), "pressed": arrows.size() > 0}
+        "ATK": {"label": "A", "col": Color("dc2626"), "hi": Color("f87171"), "ring": Color("fecaca"), "pressed": atk_t > 0.0},
+        "BOW": {"label": "B", "col": Color("2563eb"), "hi": Color("60a5fa"), "ring": Color("bfdbfe"), "pressed": arrows.size() > 0}
     }
     for k in ["ATK", "BOW"]:
         var r: Rect2 = btns[k]
@@ -612,39 +757,36 @@ func _draw():
         var rad := r.size.x * 0.5
         var st: Dictionary = btn_styles[k]
         var off := Vector2(0, 1.5) if st["pressed"] else Vector2.ZERO
-        draw_circle(c + Vector2(0, 2.0), rad, Color(0, 0, 0, 0.5))
+        draw_circle(c + Vector2(0, 2.2), rad + 1.0, Color(0, 0, 0, 0.55))
         draw_circle(c + off, rad, st["col"])
+        draw_circle(c + off + Vector2(-2.5, -3.0), rad * 0.42, st["hi"])
         draw_arc(c + off, rad - 0.5, 0.0, TAU, 24, st["ring"], 1.5)
         draw_set_transform(c + off + Vector2(-3.5, 4.0), 0.0, Vector2(0.85, 0.85))
         draw_string(ui_font, Vector2.ZERO, st["label"], Color.white)
         draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-    
+
+    if game_state == "PAUSE":
+        draw_rect(Rect2(0, 0, 320, 180), Color(0, 0, 0, 0.68))
+        draw_rect(Rect2(72, 24, 176, 136), Color(0.08, 0.09, 0.16, 0.95))
+        draw_rect(Rect2(72, 24, 176, 136), Color("38bdf8"), false)
+        _draw_centered(43.0, "GAME DIJEDA", 0.85, Color("fde047"))
+        _draw_btn_box(Rect2(95, 58, 130, 19), Color("059669"), Color("a7f3d0"), "LANJUTKAN", 0.6)
+        _draw_btn_box(Rect2(95, 82, 130, 19), Color("2563eb"), Color("bfdbfe"), "BGM: " + ("ON" if bgm_enabled else "OFF"), 0.6)
+        _draw_btn_box(Rect2(95, 106, 130, 19), Color("d97706"), Color("fef08a"), "ULANG DARI AWAL", 0.58)
+        _draw_btn_box(Rect2(95, 130, 130, 19), Color("dc2626"), Color("fecaca"), "KELUAR GAME", 0.6)
+
     if game_won:
         var fade := clamp(anim_t * 0.5, 0.0, 0.72)
         draw_rect(Rect2(0, 0, 320, 180), Color(0.04, 0.03, 0.08, fade))
-        # Cahaya suci dari relik langit
         var pulse := 28.0 + sin(anim_t * 4.0) * 5.0
         draw_circle(Vector2(160, 42), pulse, Color(1.0, 0.92, 0.55, 0.25))
         draw_circle(Vector2(160, 42), pulse * 0.55, Color(1.0, 0.98, 0.85, 0.45))
-        # Bingkai panel sinematik emas
-        draw_rect(Rect2(34, 24, 252, 138), Color(0.08, 0.07, 0.14, 0.92))
+        draw_rect(Rect2(34, 24, 252, 138), Color(0.08, 0.07, 0.14, 0.93))
         draw_rect(Rect2(34, 24, 252, 138), Color("facc15"), false)
         draw_rect(Rect2(37, 27, 246, 132), Color("d97706"), false)
-        # Judul & Cerita Sinematik
-        draw_set_transform(Vector2(76, 46), 0.0, Vector2(0.85, 0.85))
-        draw_string(ui_font, Vector2.ZERO, "KAZE QUEST HD - TAMAT!", Color("fde047"))
-        draw_set_transform(Vector2(48, 66), 0.0, Vector2(0.55, 0.55))
-        draw_string(ui_font, Vector2.ZERO, "Dua Segel Kuno telah menyatu di Teras Langit.", Color.white)
-        draw_set_transform(Vector2(48, 80), 0.0, Vector2(0.55, 0.55))
-        draw_string(ui_font, Vector2.ZERO, "Relik Kristal Angin berhasil diselamatkan dan", Color.white)
-        draw_set_transform(Vector2(48, 94), 0.0, Vector2(0.55, 0.55))
-        draw_string(ui_font, Vector2.ZERO, "kedamaian kembali menyinari seluruh lembah!", Color("bae6fd"))
-        draw_set_transform(Vector2(66, 116), 0.0, Vector2(0.58, 0.58))
-        draw_string(ui_font, Vector2.ZERO, "Ruangan Dijelajahi: " + str(visited_rooms.size()) + " / 11", Color("86efac"))
-        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-        # Tombol Main Lagi
-        draw_rect(Rect2(105, 134, 110, 22), Color("d97706"))
-        draw_rect(Rect2(105, 134, 110, 22), Color("fef08a"), false)
-        draw_set_transform(Vector2(128, 149), 0.0, Vector2(0.7, 0.7))
-        draw_string(ui_font, Vector2.ZERO, "MAIN LAGI", Color.white)
-        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+        _draw_centered(46.0, "KAZE QUEST HD - TAMAT!", 0.85, Color("fde047"))
+        _draw_centered(66.0, "Dua Segel Kuno telah menyatu di Teras Langit.", 0.55, Color.white)
+        _draw_centered(80.0, "Relik Kristal Angin berhasil diselamatkan dan", 0.55, Color.white)
+        _draw_centered(94.0, "kedamaian kembali menyinari seluruh lembah!", 0.55, Color("bae6fd"))
+        _draw_centered(116.0, "Ruangan Dijelajahi: " + str(visited_rooms.size()) + " / 11", 0.58, Color("86efac"))
+        _draw_btn_box(Rect2(100, 134, 120, 22), Color("d97706"), Color("fef08a"), "KE TITLE SCREEN", 0.62)
