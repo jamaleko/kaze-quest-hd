@@ -142,8 +142,8 @@ func _blocked(x: float, y: float) -> bool:
     var ex: Dictionary = room_exits.get(room_id, {})
     if y < 16.0 and not (ex.has("UP") and x > 125.0 and x < 195.0): return true
     if y > 174.0 and not (ex.has("DOWN") and x > 125.0 and x < 195.0): return true
-    if x < 12.0 and not (ex.has("LEFT") and y > 55.0 and y < 145.0): return true
-    if x > 308.0 and not (ex.has("RIGHT") and y > 55.0 and y < 145.0): return true
+    if x < 12.0 and not (ex.has("LEFT") and y > 40.0 and y < 168.0): return true
+    if x > 308.0 and not (ex.has("RIGHT") and y > 40.0 and y < 168.0): return true
     if room_id == "m2" and (x < 118.0 or x > 205.0): return true
     if room_id == "m3" and y < 48.0 and (not seals["emerald"] or not seals["sun"]): return true
     if room_id == "m4":
