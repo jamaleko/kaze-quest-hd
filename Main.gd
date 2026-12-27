@@ -1,180 +1,131 @@
 extends Node2D
 
-const SData = preload("res://SpriteData.gd")
+const CELL_W = 32
+const CELL_H = 32
+const COLS = 4
+const ROWS = 2
 
-var player_pos := Vector2(160, 96)
-var player_dir := Vector2.DOWN
-var player_speed := 75.0
-var anim_t := 0.0
-var is_moving := false
-
-var sprites := {}
-var status_text := "Memuat sprite..."
-
-var dpad_id := -1
-var touch_dir := Vector2.ZERO
-var btns := {}
+var tex_sheet: ImageTexture
+var frames = []
 var ui_font: Font
+var player_pos = Vector2(160, 90)
+var facing = "down"
+var anim_timer = 0.0
+var anim_frame = 0
+var is_moving = false
+var speed = 55.0
 
-func _make_step_variant(src: Image, shift_left_leg: bool) -> Image:
-	var w := src.get_width()
-	var h := src.get_height()
-	var out := Image.new()
-	out.create(w, h, false, Image.FORMAT_RGBA8)
-	out.blit_rect(src, Rect2(0, 0, w, h), Vector2.ZERO)
-	out.lock()
-	src.lock()
-	var leg_top := int(h * 0.72)
-	var x_start := 0 if shift_left_leg else (w / 2)
-	var x_end := (w / 2) if shift_left_leg else w
-	for y in range(leg_top, h):
-		for x in range(x_start, x_end):
-			var sy := y + 2
-			var col := src.get_pixel(x, sy) if sy < h else Color(0, 0, 0, 0)
-			out.set_pixel(x, y, col)
-	src.unlock()
-	out.unlock()
-	return out
+var touch_dir = Vector2.ZERO
+var dpad_center = Vector2(54, 134)
+var dpad_radius = 38.0
 
-func _to_tex(im: Image) -> ImageTexture:
-	var t := ImageTexture.new()
-	t.create_from_image(im, 0)
-	return t
+func _ready():
+	var tmp = Control.new()
+	ui_font = tmp.get_font("font")
+	tmp.free()
+	_build_textures()
 
-func _load_sprites_from_data():
-	if SData.HEX.length() < SData.W * SData.H * 8:
-		status_text = "INFO: Data Sprite Kosong"
-		return
-	var img := Image.new()
-	img.create(SData.W, SData.H, false, Image.FORMAT_RGBA8)
+func _build_textures():
+	var img = Image.new()
+	img.create(COLS * CELL_W, ROWS * CELL_H, false, Image.FORMAT_RGBA8)
 	img.lock()
-	var idx := 0
-	var hex: String = SData.HEX
-	for y in range(SData.H):
-		for x in range(SData.W):
-			var r := ("0x" + hex.substr(idx, 2)).hex_to_int()
-			var g := ("0x" + hex.substr(idx + 2, 2)).hex_to_int()
-			var b := ("0x" + hex.substr(idx + 4, 2)).hex_to_int()
-			var a := ("0x" + hex.substr(idx + 6, 2)).hex_to_int()
+	var hex = SpriteData.HEX
+	var idx = 0
+	for y in range(ROWS * CELL_H):
+		for x in range(COLS * CELL_W):
+			var r = ("0x" + hex.substr(idx, 2)).hex_to_int()
+			var g = ("0x" + hex.substr(idx + 2, 2)).hex_to_int()
+			var b = ("0x" + hex.substr(idx + 4, 2)).hex_to_int()
+			var a = ("0x" + hex.substr(idx + 6, 2)).hex_to_int()
 			img.set_pixel(x, y, Color8(r, g, b, a))
 			idx += 8
 	img.unlock()
 
-	var cw := SData.W / 4
-	var ch := SData.H / 2
-	var names := [
-		["h_down", "h_down_w1", "h_side", "h_up"],
-		["liz_idle", "liz_walk", "slime", "bat"]
-	]
-	var raw_cells := {}
-	for r in range(2):
-		for c in range(4):
-			var cell := img.get_rect(Rect2(c * cw, r * ch, cw, ch))
-			raw_cells[names[r][c]] = cell
-			sprites[names[r][c]] = _to_tex(cell)
+	tex_sheet = ImageTexture.new()
+	tex_sheet.create_from_image(img, 0)
 
-	if raw_cells.has("h_down"):
-		sprites["h_down_w2"] = _to_tex(_make_step_variant(raw_cells["h_down"], false))
-	if raw_cells.has("h_side"):
-		sprites["h_side_w1"] = _to_tex(_make_step_variant(raw_cells["h_side"], true))
-		sprites["h_side_w2"] = _to_tex(_make_step_variant(raw_cells["h_side"], false))
-	if raw_cells.has("h_up"):
-		sprites["h_up_w1"] = _to_tex(_make_step_variant(raw_cells["h_up"], true))
-		sprites["h_up_w2"] = _to_tex(_make_step_variant(raw_cells["h_up"], false))
+	for row in range(ROWS):
+		for col in range(COLS):
+			var at = AtlasTexture.new()
+			at.atlas = tex_sheet
+			at.region = Rect2(col * CELL_W, row * CELL_H, CELL_W, CELL_H)
+			frames.append(at)
 
-	status_text = "OK: Sprite Utuh & Proporsional"
-
-func _ready():
-	ui_font = Control.new().get_font("font")
-	get_tree().set_auto_accept_quit(false)
-	get_tree().set_quit_on_go_back(false)
-	btns["UP"] = Rect2(31, 113, 20, 20)
-	btns["DOWN"] = Rect2(31, 153, 20, 20)
-	btns["LEFT"] = Rect2(11, 133, 20, 20)
-	btns["RIGHT"] = Rect2(51, 133, 20, 20)
-	_load_sprites_from_data()
-
-func _notification(what):
-	if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
-		get_tree().quit()
-
-func _input(ev):
-	if ev is InputEventScreenTouch and ev.pressed:
-		var d := _dpad(ev.position)
-		if d != Vector2.ZERO:
-			dpad_id = ev.index
-			touch_dir = d
-	elif ev is InputEventScreenTouch and not ev.pressed and ev.index == dpad_id:
-		dpad_id = -1
-		touch_dir = Vector2.ZERO
-	elif ev is InputEventScreenDrag and ev.index == dpad_id:
-		touch_dir = _dpad(ev.position)
-
-func _dpad(p: Vector2) -> Vector2:
-	if btns["UP"].has_point(p): return Vector2.UP
-	if btns["DOWN"].has_point(p): return Vector2.DOWN
-	if btns["LEFT"].has_point(p): return Vector2.LEFT
-	if btns["RIGHT"].has_point(p): return Vector2.RIGHT
-	return Vector2.ZERO
+func _input(event):
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		if event is InputEventScreenTouch and not event.pressed:
+			touch_dir = Vector2.ZERO
+			return
+		var diff = event.position - dpad_center
+		if diff.length() <= dpad_radius * 1.4:
+			if abs(diff.x) > abs(diff.y):
+				touch_dir = Vector2(sign(diff.x), 0)
+			else:
+				touch_dir = Vector2(0, sign(diff.y))
+		else:
+			touch_dir = Vector2.ZERO
 
 func _process(delta):
-	anim_t += delta
-	var mv := touch_dir
-	if Input.is_action_pressed("ui_up"): mv.y -= 1
-	if Input.is_action_pressed("ui_down"): mv.y += 1
-	if Input.is_action_pressed("ui_left"): mv.x -= 1
-	if Input.is_action_pressed("ui_right"): mv.x += 1
+	var dir = touch_dir
+	if Input.is_action_pressed("ui_left"): dir.x = -1
+	elif Input.is_action_pressed("ui_right"): dir.x = 1
+	elif Input.is_action_pressed("ui_up"): dir.y = -1
+	elif Input.is_action_pressed("ui_down"): dir.y = 1
 
-	is_moving = mv.length() > 0
+	is_moving = dir.length() > 0
 	if is_moving:
-		mv = mv.normalized()
-		player_dir = mv
-		player_pos += mv * player_speed * delta
-		player_pos.x = clamp(player_pos.x, 16.0, 304.0)
-		player_pos.y = clamp(player_pos.y, 24.0, 168.0)
+		dir = dir.normalized()
+		player_pos += dir * speed * delta
+		player_pos.x = clamp(player_pos.x, 16, 304)
+		player_pos.y = clamp(player_pos.y, 28, 172)
+		if abs(dir.x) > abs(dir.y):
+			facing = "left" if dir.x < 0 else "right"
+		else:
+			facing = "up" if dir.y < 0 else "down"
+		anim_timer += delta
+		if anim_timer >= 0.14:
+			anim_timer = 0.0
+			anim_frame = (anim_frame + 1) % 4
+	else:
+		anim_frame = 0
+		anim_timer = 0.0
+
 	update()
 
 func _draw():
-	draw_rect(Rect2(0, 0, 320, 180), Color("1e2430"))
-	draw_rect(Rect2(player_pos + Vector2(-6, -2), Vector2(12, 4)), Color(0, 0, 0, 0.45))
+	draw_rect(Rect2(0, 0, 320, 180), Color8(26, 32, 44))
+	if ui_font != null:
+		draw_string(ui_font, Vector2(12, 18), "OK: Bayangan & Arah Kiri Presisi", Color.white)
 
-	var phase := int(anim_t * 10.0) % 4
-	var hk := "h_down"
-	var flip := false
-	if abs(player_dir.x) > abs(player_dir.y):
-		flip = player_dir.x < 0
-		if not is_moving: hk = "h_side"
-		elif phase == 1: hk = "h_side_w1"
-		elif phase == 3: hk = "h_side_w2"
-		else: hk = "h_side"
-	elif player_dir.y < 0:
-		if not is_moving: hk = "h_up"
-		elif phase == 1: hk = "h_up_w1"
-		elif phase == 3: hk = "h_up_w2"
-		else: hk = "h_up"
-	else:
-		if not is_moving: hk = "h_down"
-		elif phase == 1: hk = "h_down_w1"
-		elif phase == 3: hk = "h_down_w2"
-		else: hk = "h_down"
+	var foot = player_pos.round()
 
-	if sprites.has(hk):
-		var tex: Texture = sprites[hk]
-		var sz := tex.get_size() * 0.75
-		var r := Rect2(
-			player_pos.x + (sz.x * 0.5 if flip else -sz.x * 0.5),
-			player_pos.y - sz.y,
-			-sz.x if flip else sz.x,
-			sz.y
-		)
-		draw_texture_rect(tex, r, false)
-	else:
-		draw_rect(Rect2(player_pos - Vector2(6, 16), Vector2(12, 16)), Color("38bdf8"))
-
-	for k in ["UP", "DOWN", "LEFT", "RIGHT"]:
-		draw_rect(btns[k], Color(1, 1, 1, 0.25))
-		draw_rect(btns[k], Color(1, 1, 1, 0.6), false)
-
-	draw_set_transform(Vector2(8, 14), 0.0, Vector2(0.55, 0.55))
-	draw_string(ui_font, Vector2.ZERO, status_text, Color.white)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_rect(Rect2(foot.x - 6, foot.y - 2, 12, 3), Color8(10, 12, 18, 150))
+
+	var frame_idx = 0
+	var flip_x = false
+	if facing == "down":
+		frame_idx = 0 if anim_frame % 2 == 0 else 1
+	elif facing == "up":
+		frame_idx = 2
+	elif facing == "right":
+		frame_idx = 3
+		flip_x = false
+	elif facing == "left":
+		frame_idx = 3
+		flip_x = true
+
+	var bob_y = -1 if (is_moving and anim_frame % 2 == 1) else 0
+	var sx = -1.0 if flip_x else 1.0
+	draw_set_transform(Vector2(foot.x, foot.y + bob_y), 0.0, Vector2(sx, 1.0))
+	if frames.size() > frame_idx:
+		draw_texture(frames[frame_idx], Vector2(-CELL_W / 2, -CELL_H))
+
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	var btn = 18
+	var c = dpad_center
+	var col_btn = Color8(255, 255, 255, 70)
+	draw_rect(Rect2(c.x - btn/2, c.y - btn*1.5, btn, btn), col_btn)
+	draw_rect(Rect2(c.x - btn/2, c.y + btn*0.5, btn, btn), col_btn)
+	draw_rect(Rect2(c.x - btn*1.5, c.y - btn/2, btn, btn), col_btn)
+	draw_rect(Rect2(c.x + btn*0.5, c.y - btn/2, btn, btn), col_btn)
