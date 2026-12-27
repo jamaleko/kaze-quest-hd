@@ -1,6 +1,7 @@
 extends Node2D
 
 const SData = preload("res://SpriteData.gd")
+const MData = preload("res://MapData.gd")
 
 var player_pos := Vector2(160, 96)
 var player_dir := Vector2.DOWN
@@ -49,14 +50,24 @@ func _add_flipped(key: String, src: Image):
 	sprites[key + "_l"] = _to_tex(fl)
 
 func _load_map():
-	var f := File.new()
-	if f.file_exists("res://assets/map_grassland.png"):
-		var m_img := Image.new()
-		if m_img.load("res://assets/map_grassland.png") == OK:
-			map_tex = _to_tex(m_img)
-			status_text = "OK: Terrain + Sprite"
-			return
-	status_text = "INFO: Terrain Cadangan"
+	if MData.HEX.length() < MData.W * MData.H * 6:
+		status_text = "INFO: Terrain Cadangan"
+		return
+	var m_img := Image.new()
+	m_img.create(MData.W, MData.H, false, Image.FORMAT_RGB8)
+	m_img.lock()
+	var idx := 0
+	var hex: String = MData.HEX
+	for y in range(MData.H):
+		for x in range(MData.W):
+			var r := ("0x" + hex.substr(idx, 2)).hex_to_int()
+			var g := ("0x" + hex.substr(idx + 2, 2)).hex_to_int()
+			var b := ("0x" + hex.substr(idx + 4, 2)).hex_to_int()
+			m_img.set_pixel(x, y, Color8(r, g, b))
+			idx += 6
+	m_img.unlock()
+	map_tex = _to_tex(m_img)
+	status_text = "OK: Terrain + Sprite"
 
 func _load_sprites_from_data():
 	if SData.HEX.length() < SData.W * SData.H * 8:
@@ -198,3 +209,4 @@ func _draw():
 	draw_set_transform(Vector2(8, 14), 0.0, Vector2(0.55, 0.55))
 	draw_string(ui_font, Vector2.ZERO, status_text, Color.white)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
