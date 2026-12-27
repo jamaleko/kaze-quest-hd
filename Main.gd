@@ -353,7 +353,7 @@ func _draw():
         var base := player_pos + Vector2(0, -8)
         var ang := aim.angle()
         var prog := 1.0 - (atk_t / 0.25)
-        var sw_ang := ang + lerp(-1.15, 1.15, prog)
+        var sw_ang: float = ang + lerp(-1.15, 1.15, prog)
         var sw_dir := Vector2(cos(sw_ang), sin(sw_ang))
         # Bilah pedang (gagang emas + bilah baja biru terang)
         draw_line(base + sw_dir * 4.0, base + sw_dir * 8.0, Color("f59e0b"), 2.5)
