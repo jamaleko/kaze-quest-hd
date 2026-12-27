@@ -45,40 +45,79 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Prepare SpriteData.gd & Icon
+      - name: Auto-Crop Connected Sprites & Generate SpriteData.gd
         run: |
           python3 - << 'EOF'
           from PIL import Image
           import zlib, struct, os
 
-          lines = ["extends Reference", "const W := 256", "const H := 128", "const HEX := \""]
-          if os.path.exists("assets/sprites_sheet.png"):
-              raw_sheet = Image.open("assets/sprites_sheet.png").convert("RGBA")
-              sw, sh = raw_sheet.size
-              out_sheet = Image.new("RGBA", (256, 128), (0, 0, 0, 0))
-              cw, ch = sw // 4, sh // 2
-              for r in range(2):
-                  for c in range(4):
-                      cell = raw_sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
-                      cpx = cell.load()
-                      for y in range(ch):
-                          for x in range(cw):
-                              rr, gg, bb, _ = cpx[x, y]
-                              if rr > 155 and bb > 155 and gg < 120:
-                                  cpx[x, y] = (0, 0, 0, 0)
-                      bbox = cell.getbbox()
-                      if bbox:
-                          cell = cell.crop(bbox)
-                      cell.thumbnail((60, 60), Image.NEAREST)
-                      ox = c * 64 + (64 - cell.width) // 2
-                      oy = r * 64 + (64 - cell.height) // 2
-                      out_sheet.paste(cell, (ox, oy))
+          CELL = 48
+          COLS, ROWS = 4, 2
+          OUT_W, OUT_H = CELL * COLS, CELL * ROWS
+          lines = ["extends Reference", f"const W := {OUT_W}", f"const H := {OUT_H}", "const HEX := \""]
 
-              px = out_sheet.load()
+          if os.path.exists("assets/sprites_sheet.png"):
+              raw = Image.open("assets/sprites_sheet.png").convert("RGBA")
+              sw, sh = raw.size
+              scale_pre = 0.5
+              pw, ph = int(sw * scale_pre), int(sh * scale_pre)
+              small = raw.resize((pw, ph), Image.NEAREST)
+              spx = small.load()
+
+              mask = [[False] * pw for _ in range(ph)]
+              for y in range(ph):
+                  for x in range(pw):
+                      r, g, b, _ = spx[x, y]
+                      if r > 155 and b > 155 and g < 120:
+                          spx[x, y] = (0, 0, 0, 0)
+                      else:
+                          mask[y][x] = True
+
+              visited = [[False] * pw for _ in range(ph)]
+              boxes = []
+              for y in range(ph):
+                  for x in range(pw):
+                      if mask[y][x] and not visited[y][x]:
+                          stack = [(x, y)]
+                          visited[y][x] = True
+                          x1 = x2 = x
+                          y1 = y2 = y
+                          cnt = 0
+                          while stack:
+                              cx, cy = stack.pop()
+                              cnt += 1
+                              if cx < x1: x1 = cx
+                              if cx > x2: x2 = cx
+                              if cy < y1: y1 = cy
+                              if cy > y2: y2 = cy
+                              for nx in range(max(0, cx - 2), min(pw, cx + 3)):
+                                  for ny in range(max(0, cy - 2), min(ph, cy + 3)):
+                                      if mask[ny][nx] and not visited[ny][nx]:
+                                          visited[ny][nx] = True
+                                          stack.append((nx, ny))
+                          if cnt > 250:
+                              boxes.append((x1, y1, x2 + 1, y2 + 1))
+
+              mid_y = ph * 0.5
+              top_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 < mid_y], key=lambda b: b[0])
+              bot_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 >= mid_y], key=lambda b: b[0])
+              ordered = (top_row[:4] + bot_row[:4])
+
+              out_sheet = Image.new("RGBA", (OUT_W, OUT_H), (0, 0, 0, 0))
+              for idx, box in enumerate(ordered):
+                  r_idx = idx // 4
+                  c_idx = idx % 4
+                  sp = small.crop(box)
+                  sp.thumbnail((CELL - 4, CELL - 4), Image.NEAREST)
+                  ox = c_idx * CELL + (CELL - sp.width) // 2
+                  oy = r_idx * CELL + (CELL - sp.height)
+                  out_sheet.paste(sp, (ox, oy))
+
+              opx = out_sheet.load()
               buf = []
-              for y in range(128):
-                  for x in range(256):
-                      r, g, b, a = px[x, y]
+              for y in range(OUT_H):
+                  for x in range(OUT_W):
+                      r, g, b, a = opx[x, y]
                       buf.append(f"{r:02x}{g:02x}{b:02x}{a:02x}")
               lines[-1] += "".join(buf) + "\""
           else:
