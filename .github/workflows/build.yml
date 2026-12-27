@@ -45,21 +45,29 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Prepare Sprite Sheet & Icon
+      - name: Prepare SpriteData.gd & Icon
         run: |
           python3 - << 'EOF'
           from PIL import Image
-          import zlib, struct
+          import zlib, struct, os
 
-          if __import__("os").path.exists("assets/sprites_sheet.png"):
+          lines = ["extends Reference", "const W := 128", "const H := 64", "const HEX := \""]
+          if os.path.exists("assets/sprites_sheet.png"):
               sheet = Image.open("assets/sprites_sheet.png").convert("RGBA").resize((128, 64), Image.NEAREST)
               px = sheet.load()
+              buf = []
               for y in range(64):
                   for x in range(128):
-                      r, g, b, _ = px[x, y]
+                      r, g, b, a = px[x, y]
                       if r > 160 and b > 160 and g < 120:
-                          px[x, y] = (0, 0, 0, 0)
-              sheet.save("assets/sprites_sheet.png")
+                          r, g, b, a = 0, 0, 0, 0
+                      buf.append(f"{r:02x}{g:02x}{b:02x}{a:02x}")
+              lines[-1] += "".join(buf) + "\""
+          else:
+              lines[-1] += "\""
+
+          with open("SpriteData.gd", "w") as f:
+              f.write("\n".join(lines) + "\n")
 
           w, h = 512, 512
           raw = bytearray()
