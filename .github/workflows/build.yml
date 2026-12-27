@@ -51,16 +51,34 @@ jobs:
           from PIL import Image
           import zlib, struct, os
 
-          lines = ["extends Reference", "const W := 128", "const H := 64", "const HEX := \""]
+          lines = ["extends Reference", "const W := 256", "const H := 128", "const HEX := \""]
           if os.path.exists("assets/sprites_sheet.png"):
-              sheet = Image.open("assets/sprites_sheet.png").convert("RGBA").resize((128, 64), Image.NEAREST)
-              px = sheet.load()
+              raw_sheet = Image.open("assets/sprites_sheet.png").convert("RGBA")
+              sw, sh = raw_sheet.size
+              out_sheet = Image.new("RGBA", (256, 128), (0, 0, 0, 0))
+              cw, ch = sw // 4, sh // 2
+              for r in range(2):
+                  for c in range(4):
+                      cell = raw_sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch))
+                      cpx = cell.load()
+                      for y in range(ch):
+                          for x in range(cw):
+                              rr, gg, bb, _ = cpx[x, y]
+                              if rr > 155 and bb > 155 and gg < 120:
+                                  cpx[x, y] = (0, 0, 0, 0)
+                      bbox = cell.getbbox()
+                      if bbox:
+                          cell = cell.crop(bbox)
+                      cell.thumbnail((60, 60), Image.NEAREST)
+                      ox = c * 64 + (64 - cell.width) // 2
+                      oy = r * 64 + (64 - cell.height) // 2
+                      out_sheet.paste(cell, (ox, oy))
+
+              px = out_sheet.load()
               buf = []
-              for y in range(64):
-                  for x in range(128):
+              for y in range(128):
+                  for x in range(256):
                       r, g, b, a = px[x, y]
-                      if r > 160 and b > 160 and g < 120:
-                          r, g, b, a = 0, 0, 0, 0
                       buf.append(f"{r:02x}{g:02x}{b:02x}{a:02x}")
               lines[-1] += "".join(buf) + "\""
           else:
