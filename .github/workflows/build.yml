@@ -96,7 +96,6 @@ jobs:
                                           stack.append((nx, ny))
                           if cnt > 200:
                               boxes.append((x1, y1, x2 + 1, y2 + 1))
-
               mid_y = ph * 0.5
               top_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 < mid_y], key=lambda b: b[0])
               bot_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 >= mid_y], key=lambda b: b[0])
@@ -126,18 +125,17 @@ jobs:
               f.write("\n".join(lines) + "\n")
 
           MW, MH = 320, 180
-          mlines = ["extends Reference", f"const W := {MW}", f"const H := {MH}", "const HEX := \""]
+          mlines = ["extends Reference", f"const W := {MW}", f"const H := {MH}", "const ROWS := ["]
           if os.path.exists("assets/map_grassland.png"):
-              mraw = Image.open("assets/map_grassland.png").convert("RGB").resize((MW, MH), Image.LANCZOS)
+              mraw = Image.open("assets/map_grassland.png").convert("RGB").resize((MW, MH), Image.NEAREST)
               mpx = mraw.load()
-              mbuf = []
               for y in range(MH):
+                  mbuf = []
                   for x in range(MW):
                       r, g, b = mpx[x, y]
                       mbuf.append(f"{r:02x}{g:02x}{b:02x}")
-              mlines[-1] += "".join(mbuf) + "\""
-          else:
-              mlines[-1] += "\""
+                  mlines.append("\t\"" + "".join(mbuf) + "\",")
+          mlines.append("]")
           with open("MapData.gd", "w") as f:
               f.write("\n".join(mlines) + "\n")
 
@@ -163,4 +161,3 @@ jobs:
         with:
           name: KazeQuestHD-Prototype-APK
           path: build/KazeQuestHD.apk
-
