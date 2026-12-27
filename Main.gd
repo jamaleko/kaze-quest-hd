@@ -9,12 +9,11 @@ var anim_t := 0.0
 var is_moving := false
 
 var sprites := {}
-var status_text := "Memuat sprite..."
+var status_ok := false
 
 var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
-var ui_font: Font
 
 func _make_step_variant(src: Image, shift_left_leg: bool) -> Image:
 	var w := src.get_width()
@@ -40,14 +39,14 @@ func _to_tex(im: Image) -> ImageTexture:
 	return t
 
 func _load_sprites_from_data():
-	if SData.HEX.length() < SData.W * SData.H * 8:
-		status_text = "INFO: Data Sprite Kosong"
+	var hex: String = SData.HEX
+	if hex.length() < SData.W * SData.H * 8:
+		status_ok = false
 		return
 	var img := Image.new()
 	img.create(SData.W, SData.H, false, Image.FORMAT_RGBA8)
 	img.lock()
 	var idx := 0
-	var hex: String = SData.HEX
 	for y in range(SData.H):
 		for x in range(SData.W):
 			var r := ("0x" + hex.substr(idx, 2)).hex_to_int()
@@ -80,10 +79,9 @@ func _load_sprites_from_data():
 		sprites["h_up_w1"] = _to_tex(_make_step_variant(raw_cells["h_up"], true))
 		sprites["h_up_w2"] = _to_tex(_make_step_variant(raw_cells["h_up"], false))
 
-	status_text = "OK: Sprite Utuh & Proporsional"
+	status_ok = true
 
 func _ready():
-	ui_font = Control.new().get_font("font")
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
 	btns["UP"] = Rect2(31, 113, 20, 20)
@@ -173,6 +171,4 @@ func _draw():
 		draw_rect(btns[k], Color(1, 1, 1, 0.25))
 		draw_rect(btns[k], Color(1, 1, 1, 0.6), false)
 
-	draw_set_transform(Vector2(8, 14), 0.0, Vector2(0.55, 0.55))
-	draw_string(ui_font, Vector2.ZERO, status_text, Color.white)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	draw_rect(Rect2(8, 8, 8, 8), Color("22c55e") if status_ok else Color("ef4444"))
