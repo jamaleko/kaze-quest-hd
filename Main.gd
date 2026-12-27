@@ -1,7 +1,6 @@
 extends Node2D
 
 const SData = preload("res://SpriteData.gd")
-const MData = preload("res://MapData.gd")
 
 var player_pos := Vector2(160, 118)
 var player_dir := Vector2.DOWN
@@ -50,24 +49,16 @@ func _add_flipped(key: String, src: Image):
 	sprites[key + "_l"] = _to_tex(fl)
 
 func _load_map():
-	if MData.HEX.length() < MData.W * MData.H * 6:
-		status_text = "INFO: Terrain Cadangan"
-		return
-	var m_img := Image.new()
-	m_img.create(MData.W, MData.H, false, Image.FORMAT_RGB8)
-	m_img.lock()
-	var idx := 0
-	var hex: String = MData.HEX
-	for y in range(MData.H):
-		for x in range(MData.W):
-			var r := ("0x" + hex.substr(idx, 2)).hex_to_int()
-			var g := ("0x" + hex.substr(idx + 2, 2)).hex_to_int()
-			var b := ("0x" + hex.substr(idx + 4, 2)).hex_to_int()
-			m_img.set_pixel(x, y, Color8(r, g, b))
-			idx += 6
-	m_img.unlock()
-	map_tex = _to_tex(m_img)
-	status_text = "OK: Terrain + Sprite"
+	var f := File.new()
+	if f.open("res://map_hd.png", File.READ) == OK:
+		var buf := f.get_buffer(f.get_len())
+		f.close()
+		var m_img := Image.new()
+		if m_img.load_png_from_buffer(buf) == OK:
+			map_tex = _to_tex(m_img)
+			status_text = "OK: Kaze HD Terrain (320x180)"
+			return
+	status_text = "INFO: Terrain Cadangan"
 
 func _load_sprites_from_data():
 	if SData.HEX.length() < SData.W * SData.H * 8:
@@ -87,6 +78,7 @@ func _load_sprites_from_data():
 			img.set_pixel(x, y, Color8(r, g, b, a))
 			idx += 8
 	img.unlock()
+
 	var cw := SData.W / 4
 	var ch := SData.H / 2
 	var names := [
