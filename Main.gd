@@ -3,7 +3,7 @@ extends Node2D
 const SData = preload("res://SpriteData.gd")
 const MData = preload("res://MapData.gd")
 
-var player_pos := Vector2(160, 96)
+var player_pos := Vector2(160, 118)
 var player_dir := Vector2.DOWN
 var player_speed := 75.0
 var anim_t := 0.0
@@ -12,11 +12,37 @@ var is_moving := false
 var sprites := {}
 var map_tex: ImageTexture
 var status_text := "Memuat..."
+var solid_rects := []
 
 var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
 var ui_font: Font
+
+func _init_collisions():
+	solid_rects = [
+		Rect2(0, 0, 32, 180),
+		Rect2(32, 34, 80, 26),
+		Rect2(106, 26, 66, 24),
+		Rect2(206, 26, 72, 24),
+		Rect2(274, 34, 46, 28),
+		Rect2(60, 44, 36, 68),
+		Rect2(114, 54, 18, 14),
+		Rect2(142, 48, 16, 36),
+		Rect2(104, 78, 36, 14),
+		Rect2(232, 54, 42, 16),
+		Rect2(236, 112, 84, 24),
+		Rect2(218, 128, 26, 52),
+		Rect2(194, 146, 22, 16),
+		Rect2(24, 152, 44, 28)
+	]
+
+func _can_walk(p: Vector2) -> bool:
+	var foot_box := Rect2(p.x - 5, p.y - 4, 10, 5)
+	for r in solid_rects:
+		if foot_box.intersects(r):
+			return false
+	return true
 
 func _make_step_variant(src: Image, shift_left_leg: bool) -> Image:
 	var w := src.get_width()
@@ -67,7 +93,7 @@ func _load_map():
 			idx += 6
 	m_img.unlock()
 	map_tex = _to_tex(m_img)
-	status_text = "OK: Terrain + Sprite"
+	status_text = "OK: HD Terrain + Collision"
 
 func _load_sprites_from_data():
 	if SData.HEX.length() < SData.W * SData.H * 8:
@@ -123,6 +149,7 @@ func _ready():
 	btns["DOWN"] = Rect2(31, 153, 20, 20)
 	btns["LEFT"] = Rect2(11, 133, 20, 20)
 	btns["RIGHT"] = Rect2(51, 133, 20, 20)
+	_init_collisions()
 	_load_map()
 	_load_sprites_from_data()
 
@@ -161,9 +188,13 @@ func _process(delta):
 	if is_moving:
 		mv = mv.normalized()
 		player_dir = mv
-		player_pos += mv * player_speed * delta
-		player_pos.x = clamp(player_pos.x, 16.0, 304.0)
-		player_pos.y = clamp(player_pos.y, 24.0, 168.0)
+		var step := mv * player_speed * delta
+		var nx := Vector2(clamp(player_pos.x + step.x, 36.0, 308.0), player_pos.y)
+		if _can_walk(nx):
+			player_pos.x = nx.x
+		var ny := Vector2(player_pos.x, clamp(player_pos.y + step.y, 12.0, 174.0))
+		if _can_walk(ny):
+			player_pos.y = ny.y
 	update()
 
 func _draw():
@@ -209,4 +240,5 @@ func _draw():
 	draw_set_transform(Vector2(8, 14), 0.0, Vector2(0.55, 0.55))
 	draw_string(ui_font, Vector2.ZERO, status_text, Color.white)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
 
