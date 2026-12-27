@@ -14,7 +14,7 @@ var atk_t := 0.0
 var score := 0
 
 var sprites := {}
-var map_tex: ImageTexture
+var map_tex: Texture
 var status_text := "Memuat..."
 var mobs := []
 
@@ -23,30 +23,25 @@ var touch_dir := Vector2.ZERO
 var btns := {}
 var ui_font: Font
 var sfx_player: AudioStreamPlayer
+var bgm_player: AudioStreamPlayer
 var sfx := {}
 
-func _make_sfx(freq1: float, freq2: float, dur: float, noise: bool) -> AudioStreamSample:
-	var rate := 11025
-	var samples := int(rate * dur)
-	var data := PoolByteArray()
-	data.resize(samples * 2)
-	var phase := 0.0
-	for i in range(samples):
-		var t := float(i) / float(samples)
-		var f := lerp(freq1, freq2, t)
-		phase += f / float(rate)
-		var w := sin(phase * TAU)
-		if noise:
-			w = lerp(w, randf() * 2.0 - 1.0, 0.65)
-		var amp := int(clamp(w * (1.0 - t) * 14000.0, -32000.0, 32000.0))
-		data[i * 2] = amp & 0xFF
-		data[i * 2 + 1] = (amp >> 8) & 0xFF
-	var st := AudioStreamSample.new()
-	st.format = AudioStreamSample.FORMAT_16_BITS
-	st.mix_rate = rate
-	st.stereo = false
-	st.data = data
-	return st
+func _load_audio():
+	sfx_player = AudioStreamPlayer.new()
+	add_child(sfx_player)
+	for k in ["slash", "hit", "kill", "hurt"]:
+		var p := "res://" + k + ".wav"
+		if ResourceLoader.exists(p):
+			sfx[k] = load(p)
+	bgm_player = AudioStreamPlayer.new()
+	add_child(bgm_player)
+	if ResourceLoader.exists("res://bgm.wav"):
+		var st = load("res://bgm.wav")
+		if st is AudioStreamSample:
+			st.loop_mode = AudioStreamSample.LOOP_FORWARD
+			st.loop_end = int(st.get_length() * st.mix_rate)
+		bgm_player.stream = st
+		bgm_player.play()
 
 func _play_sfx(name: String):
 	if sfx_player != null and sfx.has(name):
@@ -84,9 +79,12 @@ func _add_flipped(key: String, src: Image):
 	fl.flip_x()
 	sprites[key + "_l"] = _to_tex(fl)
 func _load_assets():
-	var m_img := Image.new()
-	if m_img.load("res://assets/map_grassland.png") == OK:
-		map_tex = _to_tex(m_img)
+	if ResourceLoader.exists("res://assets/map_grassland.png"):
+		map_tex = load("res://assets/map_grassland.png")
+	else:
+		var m_img := Image.new()
+		if m_img.load("res://assets/map_grassland.png") == OK:
+			map_tex = _to_tex(m_img)
 
 	if SData.HEX.length() < SData.W * SData.H * 8:
 		status_text = "INFO: Sprite Kosong"
@@ -144,17 +142,12 @@ func _ready():
 	ui_font = Control.new().get_font("font")
 	get_tree().set_auto_accept_quit(false)
 	get_tree().set_quit_on_go_back(false)
-	sfx_player = AudioStreamPlayer.new()
-	add_child(sfx_player)
-	sfx["slash"] = _make_sfx(520.0, 140.0, 0.11, true)
-	sfx["hit"] = _make_sfx(260.0, 90.0, 0.10, true)
-	sfx["kill"] = _make_sfx(320.0, 680.0, 0.18, false)
-	sfx["hurt"] = _make_sfx(180.0, 65.0, 0.20, true)
 	btns["UP"] = Rect2(31, 113, 20, 20)
 	btns["DOWN"] = Rect2(31, 153, 20, 20)
 	btns["LEFT"] = Rect2(11, 133, 20, 20)
 	btns["RIGHT"] = Rect2(51, 133, 20, 20)
 	btns["A"] = Rect2(276, 134, 28, 28)
+	_load_audio()
 	_load_assets()
 	_spawn_mobs()
 func _notification(what):
