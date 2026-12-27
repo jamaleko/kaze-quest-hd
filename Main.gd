@@ -27,8 +27,11 @@ func _load_sprites_from_data():
 	var hex: String = SData.HEX
 	for y in range(SData.H):
 		for x in range(SData.W):
-			var c := Color(hex.substr(idx, 8))
-			img.set_pixel(x, y, c)
+			var r := ("0x" + hex.substr(idx, 2)).hex_to_int()
+			var g := ("0x" + hex.substr(idx + 2, 2)).hex_to_int()
+			var b := ("0x" + hex.substr(idx + 4, 2)).hex_to_int()
+			var a := ("0x" + hex.substr(idx + 6, 2)).hex_to_int()
+			img.set_pixel(x, y, Color8(r, g, b, a))
 			idx += 8
 	img.unlock()
 
