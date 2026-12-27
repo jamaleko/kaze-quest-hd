@@ -48,18 +48,14 @@ func _load_img(path: String) -> Image:
 func _build_textures():
 	var bg_img := _load_img("res://assets/map_grassland.png")
 	if bg_img:
-		bg_img.resize(320, 180, Image.INTERPOLATE_NEAREST)
 		var t := ImageTexture.new()
 		t.create_from_image(bg_img, 0)
 		tex_bg = t
 
 	var sheet := _load_img("res://assets/sprites_sheet.png")
 	if sheet:
-		sheet.convert(Image.FORMAT_RGBA8)
-		var W := sheet.get_width()
-		var H := sheet.get_height()
-		var cw := W / 4
-		var ch := H / 2
+		var cw := sheet.get_width() / 4
+		var ch := sheet.get_height() / 2
 		var names := [
 			["h_down", "h_walk", "h_side", "h_up"],
 			["liz_idle", "liz_walk", "slime", "bat"]
@@ -67,13 +63,6 @@ func _build_textures():
 		for r in range(2):
 			for c in range(4):
 				var cell := sheet.get_rect(Rect2(c * cw, r * ch, cw, ch))
-				cell.lock()
-				for y in range(ch):
-					for x in range(cw):
-						var col := cell.get_pixel(x, y)
-						if col.r > 0.65 and col.b > 0.65 and col.g < 0.45:
-							cell.set_pixel(x, y, Color(0, 0, 0, 0))
-				cell.unlock()
 				var used := cell.get_used_rect()
 				if used.size.x > 0 and used.size.y > 0:
 					cell = cell.get_rect(used)
