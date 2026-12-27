@@ -45,7 +45,7 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Generate SpriteData.gd & MapData.gd
+      - name: Generate SpriteData.gd & HD Map PNG
         run: |
           python3 - << 'EOF'
           from PIL import Image
@@ -125,21 +125,9 @@ jobs:
           with open("SpriteData.gd", "w") as f:
               f.write("\n".join(lines) + "\n")
 
-          MW, MH = 160, 90
-          mlines = ["extends Reference", f"const W := {MW}", f"const H := {MH}", "const HEX := \""]
           if os.path.exists("assets/map_grassland.png"):
-              mraw = Image.open("assets/map_grassland.png").convert("RGB").resize((MW, MH), Image.NEAREST)
-              mpx = mraw.load()
-              mbuf = []
-              for y in range(MH):
-                  for x in range(MW):
-                      r, g, b = mpx[x, y]
-                      mbuf.append(f"{r:02x}{g:02x}{b:02x}")
-              mlines[-1] += "".join(mbuf) + "\""
-          else:
-              mlines[-1] += "\""
-          with open("MapData.gd", "w") as f:
-              f.write("\n".join(mlines) + "\n")
+              mraw = Image.open("assets/map_grassland.png").convert("RGB").resize((320, 180), Image.NEAREST)
+              mraw.save("map_hd.png", "PNG")
 
           w, h = 512, 512
           raw = bytearray()
