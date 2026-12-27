@@ -51,7 +51,7 @@ jobs:
           from PIL import Image
           import zlib, struct, os
 
-          CELL = 48
+          CELL = 32
           COLS, ROWS = 4, 2
           OUT_W, OUT_H = CELL * COLS, CELL * ROWS
           lines = ["extends Reference", f"const W := {OUT_W}", f"const H := {OUT_H}", "const HEX := \""]
@@ -59,8 +59,7 @@ jobs:
           if os.path.exists("assets/sprites_sheet.png"):
               raw = Image.open("assets/sprites_sheet.png").convert("RGBA")
               sw, sh = raw.size
-              scale_pre = 0.5
-              pw, ph = int(sw * scale_pre), int(sh * scale_pre)
+              pw, ph = sw // 2, sh // 2
               small = raw.resize((pw, ph), Image.NEAREST)
               spx = small.load()
 
@@ -95,20 +94,20 @@ jobs:
                                       if mask[ny][nx] and not visited[ny][nx]:
                                           visited[ny][nx] = True
                                           stack.append((nx, ny))
-                          if cnt > 250:
+                          if cnt > 200:
                               boxes.append((x1, y1, x2 + 1, y2 + 1))
 
               mid_y = ph * 0.5
               top_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 < mid_y], key=lambda b: b[0])
               bot_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 >= mid_y], key=lambda b: b[0])
-              ordered = (top_row[:4] + bot_row[:4])
+              ordered = top_row[:4] + bot_row[:4]
 
               out_sheet = Image.new("RGBA", (OUT_W, OUT_H), (0, 0, 0, 0))
               for idx, box in enumerate(ordered):
                   r_idx = idx // 4
                   c_idx = idx % 4
                   sp = small.crop(box)
-                  sp.thumbnail((CELL - 4, CELL - 4), Image.NEAREST)
+                  sp.thumbnail((CELL - 2, CELL - 2), Image.NEAREST)
                   ox = c_idx * CELL + (CELL - sp.width) // 2
                   oy = r_idx * CELL + (CELL - sp.height)
                   out_sheet.paste(sp, (ox, oy))
