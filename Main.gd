@@ -26,6 +26,20 @@ var hurt_t := 0.0
 var atk_t := 0.0
 var arrows := []
 var enemies := []
+var sfx := {}
+
+func _load_sfx():
+    for k in ["slash", "bow", "hit", "hurt"]:
+        var path := "res://assets/" + k + ".wav"
+        if ResourceLoader.exists(path):
+            var p := AudioStreamPlayer.new()
+            p.stream = load(path)
+            add_child(p)
+            sfx[k] = p
+
+func _play_sfx(k: String):
+    if sfx.has(k) and sfx[k] != null:
+        sfx[k].play()
 
 func _spawn_enemies():
     enemies = [
@@ -187,6 +201,7 @@ func _ready():
     _load_sprites_from_data()
     _setup_color_grade()
     _spawn_enemies()
+    _load_sfx()
 
 func _notification(what):
     if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -196,6 +211,7 @@ func _do_sword():
     if atk_t > 0.0:
         return
     atk_t = 0.25
+    _play_sfx("slash")
     var aim := player_dir.normalized()
     var hit_center := player_pos + Vector2(0, -8) + aim * 16.0
     for e in enemies:
@@ -203,10 +219,12 @@ func _do_sword():
             e["hp"] -= 1
             e["hit_t"] = 0.2
             e["pos"] += aim * 10.0
+            _play_sfx("hit")
 
 func _do_bow():
     if arrows.size() >= 3:
         return
+    _play_sfx("bow")
     var aim := player_dir.normalized()
     arrows.append({"pos": player_pos + Vector2(0, -8) + aim * 8.0, "dir": aim, "life": 1.2})
 
@@ -267,6 +285,7 @@ func _process(delta: float):
                 e["hp"] -= 1
                 e["hit_t"] = 0.2
                 a["life"] = 0.0
+                _play_sfx("hit")
     var alive_arrows := []
     for a in arrows:
         if a["life"] > 0.0:
@@ -295,6 +314,7 @@ func _process(delta: float):
         if hurt_t <= 0.0 and e["pos"].distance_to(player_pos) < 12.0:
             player_hp -= 1
             hurt_t = 0.9
+            _play_sfx("hurt")
             if player_hp <= 0:
                 player_hp = player_max_hp
                 player_pos = Vector2(160, 118)
@@ -383,6 +403,23 @@ func _draw():
         draw_rect(Rect2(hx, 6, 9, 7), hc)
         draw_rect(Rect2(hx, 6, 9, 7), Color.white, false)
 
-    for k in ["UP", "DOWN", "LEFT", "RIGHT", "ATK", "BOW"]:
-        draw_rect(btns[k], Color(1, 1, 1, 0.25))
-        draw_rect(btns[k], Color(1, 1, 1, 0.65), false)
+    for k in ["UP", "DOWN", "LEFT", "RIGHT"]:
+        draw_rect(btns[k], Color(1, 1, 1, 0.22))
+        draw_rect(btns[k], Color(1, 1, 1, 0.55), false)
+
+    var btn_styles := {
+        "ATK": {"label": "A", "col": Color("dc2626"), "ring": Color("fecaca"), "pressed": atk_t > 0.0},
+        "BOW": {"label": "B", "col": Color("2563eb"), "ring": Color("bfdbfe"), "pressed": arrows.size() > 0}
+    }
+    for k in ["ATK", "BOW"]:
+        var r: Rect2 = btns[k]
+        var c := r.position + r.size * 0.5
+        var rad := r.size.x * 0.5
+        var st: Dictionary = btn_styles[k]
+        var off := Vector2(0, 1.5) if st["pressed"] else Vector2.ZERO
+        draw_circle(c + Vector2(0, 2.0), rad, Color(0, 0, 0, 0.5))
+        draw_circle(c + off, rad, st["col"])
+        draw_arc(c + off, rad - 0.5, 0.0, TAU, 24, st["ring"], 1.5)
+        draw_set_transform(c + off + Vector2(-3.5, 4.0), 0.0, Vector2(0.85, 0.85))
+        draw_string(ui_font, Vector2.ZERO, st["label"], Color.white)
+        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
