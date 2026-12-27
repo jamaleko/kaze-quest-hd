@@ -1,74 +1,95 @@
 extends Node2D
 
 const SData = preload("res://SpriteData.gd")
-const MTop = preload("res://MapTop.gd")
-const MBot = preload("res://MapBot.gd")
+
+var room_id := "m1"
+var visited_rooms := {"m1": true}
+var room_coords := {
+    "m1": Vector2(0, 2), "m2": Vector2(0, 1), "m3": Vector2(0, 0),
+    "m4": Vector2(-1, 0), "m5": Vector2(-2, 0), "m6": Vector2(-2, 1),
+    "m7": Vector2(1, 0), "m8": Vector2(2, 0), "m9": Vector2(2, -1),
+    "m10": Vector2(0, -1), "m11": Vector2(0, -2)
+}
+var room_names := {
+    "m1": "1. Gerbang Awal", "m2": "2. Jalur Tebing", "m3": "3. Persimpangan",
+    "m4": "4. Jembatan Hutan", "m5": "5. Hutan Dalam", "m6": "6. Altar Rawa",
+    "m7": "7. Ngarai Pasir", "m8": "8. Tanjakan Gurun", "m9": "9. Kuil Oasis",
+    "m10": "10. Suaka Puncak", "m11": "11. Teras Langit"
+}
+var room_exits := {
+    "m1": {"UP": ["m2", Vector2(160, 162)]},
+    "m2": {"DOWN": ["m1", Vector2(188, 34)], "UP": ["m3", Vector2(160, 162)]},
+    "m3": {"DOWN": ["m2", Vector2(160, 34)], "LEFT": ["m4", Vector2(302, 96)], "RIGHT": ["m7", Vector2(18, 96)], "UP": ["m10", Vector2(160, 162)]},
+    "m4": {"RIGHT": ["m3", Vector2(18, 96)], "LEFT": ["m5", Vector2(302, 72)]},
+    "m5": {"RIGHT": ["m4", Vector2(18, 96)], "DOWN": ["m6", Vector2(160, 30)]},
+    "m6": {"UP": ["m5", Vector2(132, 162)]},
+    "m7": {"LEFT": ["m3", Vector2(302, 96)], "RIGHT": ["m8", Vector2(18, 128)]},
+    "m8": {"LEFT": ["m7", Vector2(302, 128)], "UP": ["m9", Vector2(160, 162)]},
+    "m9": {"DOWN": ["m8", Vector2(160, 38)]},
+    "m10": {"DOWN": ["m3", Vector2(160, 56)], "UP": ["m11", Vector2(160, 162)]},
+    "m11": {"DOWN": ["m10", Vector2(160, 42)]}
+}
 
 var player_pos := Vector2(160, 118)
 var player_dir := Vector2.DOWN
-var player_speed := 75.0
+var player_speed := 78.0
 var anim_t := 0.0
 var is_moving := false
+
+var player_hp := 6
+var player_max_hp := 6
+var sword_dmg := 1
+var max_arrows := 3
+var seals := {"emerald": false, "sun": false}
+var opened_chests := {}
+var game_won := false
+
+var hurt_t := 0.0
+var atk_t := 0.0
+var msg_text := ""
+var msg_t := 0.0
 
 var sprites := {}
 var map_top: ImageTexture
 var map_bot: ImageTexture
-var status_text := "Memuat..."
+var arrows := []
+var enemies := []
+var sfx := {}
 
 var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
 var ui_font: Font
 
-var player_hp := 6
-var player_max_hp := 6
-var hurt_t := 0.0
-var atk_t := 0.0
-var arrows := []
-var enemies := []
-var sfx := {}
-
-func _load_sfx():
-    for k in ["slash", "bow", "hit", "hurt"]:
-        var path: String = "res://assets/" + str(k) + ".wav"
-        if ResourceLoader.exists(path):
-            var p := AudioStreamPlayer.new()
-            p.stream = load(path)
-            add_child(p)
-            sfx[k] = p
-
-func _play_sfx(k: String):
-    if sfx.has(k) and sfx[k] != null:
-        sfx[k].play()
-
-func _spawn_enemies():
-    enemies = [
-        {"type": "liz", "pos": Vector2(188, 66), "hp": 3, "spd": 26.0, "dir": Vector2.DOWN, "ai_t": 0.0, "hit_t": 0.0},
-        {"type": "slime", "pos": Vector2(138, 128), "hp": 2, "spd": 20.0, "dir": Vector2.RIGHT, "ai_t": 0.5, "hit_t": 0.0},
-        {"type": "bat", "pos": Vector2(248, 86), "hp": 2, "spd": 38.0, "dir": Vector2.LEFT, "ai_t": 1.0, "hit_t": 0.0}
-    ]
+func _show_msg(t: String):
+    msg_text = t
+    msg_t = 2.6
 
 func _blocked(x: float, y: float) -> bool:
-    if x < 35.0 or x > 310.0 or y < 24.0 or y > 172.0:
-        return true
-    if y < 58.0 and x < 172.0:
-        return true
-    if y < 58.0 and x > 206.0:
-        return true
-    if x > 48.0 and x < 104.0 and y > 44.0 and y < 114.0:
-        return true
-    if x > 102.0 and x < 140.0 and y > 76.0 and y < 94.0:
-        return true
-    if x > 140.0 and x < 158.0 and y > 48.0 and y < 84.0:
-        return true
-    if x > 218.0 and y > 112.0:
-        return true
-    if x > 192.0 and x < 218.0 and y > 146.0 and y < 166.0:
-        return true
-    if x < 70.0 and y > 150.0:
-        return true
+    if room_id == "m1":
+        if x < 35.0 or x > 310.0 or y > 172.0: return true
+        if y < 22.0 and (x < 172.0 or x > 206.0): return true
+        if y < 58.0 and (x < 172.0 or x > 206.0): return true
+        if x > 48.0 and x < 104.0 and y > 44.0 and y < 114.0: return true
+        if x > 102.0 and x < 140.0 and y > 76.0 and y < 94.0: return true
+        if x > 140.0 and x < 158.0 and y > 48.0 and y < 84.0: return true
+        if x > 218.0 and y > 112.0: return true
+        if x > 192.0 and x < 218.0 and y > 146.0 and y < 166.0: return true
+        if x < 70.0 and y > 150.0: return true
+        return false
+    var ex: Dictionary = room_exits.get(room_id, {})
+    if y < 16.0 and not (ex.has("UP") and x > 125.0 and x < 195.0): return true
+    if y > 174.0 and not (ex.has("DOWN") and x > 125.0 and x < 195.0): return true
+    if x < 12.0 and not (ex.has("LEFT") and y > 55.0 and y < 145.0): return true
+    if x > 308.0 and not (ex.has("RIGHT") and y > 55.0 and y < 145.0): return true
+    if room_id == "m2" and (x < 82.0 or x > 238.0): return true
+    if room_id == "m3" and y < 48.0 and (not seals["emerald"] or not seals["sun"]): return true
+    if room_id == "m4" and (y < 46.0 or y > 134.0) and (x < 125.0 or x > 195.0): return true
+    if room_id == "m6" and y > 148.0: return true
+    if room_id == "m9" and y < 36.0: return true
+    if room_id == "m10" and y < 34.0 and enemies.size() > 0: return true
+    if room_id == "m11" and y < 34.0: return true
     return false
-
 func _make_step_variant(src: Image, shift_left_leg: bool) -> Image:
     var w := src.get_width()
     var h := src.get_height()
@@ -115,17 +136,50 @@ func _decode_rgb(w: int, h: int, hex: String) -> ImageTexture:
     img.unlock()
     return _to_tex(img)
 
-func _load_map():
-    if MTop.HEX.length() < MTop.W * MTop.H * 6 or MBot.HEX.length() < MBot.W * MBot.H * 6:
-        status_text = "INFO: Terrain Cadangan"
+func _enter_room(rid: String, spawn_p: Vector2):
+    room_id = rid
+    visited_rooms[rid] = true
+    player_pos = spawn_p
+    arrows.clear()
+    map_top = null
+    map_bot = null
+    var p_top := "res://maps/" + rid + "_top.gd"
+    var p_bot := "res://maps/" + rid + "_bot.gd"
+    if ResourceLoader.exists(p_top) and ResourceLoader.exists(p_bot):
+        var t_res = load(p_top)
+        var b_res = load(p_bot)
+        if t_res != null and b_res != null and t_res.HEX.length() >= t_res.W * t_res.H * 6:
+            map_top = _decode_rgb(t_res.W, t_res.H, t_res.HEX)
+            map_bot = _decode_rgb(b_res.W, b_res.H, b_res.HEX)
+    _spawn_room_enemies()
+    _show_msg(room_names.get(rid, rid))
+
+func _spawn_room_enemies():
+    enemies.clear()
+    if rid_is_safe():
         return
-    map_top = _decode_rgb(MTop.W, MTop.H, MTop.HEX)
-    map_bot = _decode_rgb(MBot.W, MBot.H, MBot.HEX)
-    status_text = "OK: Kaze HD + Collision"
-    
+    if room_id == "m10":
+        enemies.append({"type": "liz", "pos": Vector2(160, 82), "hp": 14, "max_hp": 14, "spd": 34.0, "dir": Vector2.DOWN, "ai_t": 0.0, "hit_t": 0.0, "boss": true})
+        return
+    var pool := {
+        "m1": [["liz", Vector2(188, 66), 3, 25.0], ["slime", Vector2(138, 128), 2, 20.0]],
+        "m2": [["slime", Vector2(140, 88), 2, 22.0], ["bat", Vector2(185, 65), 2, 36.0]],
+        "m4": [["slime", Vector2(105, 88), 3, 22.0], ["bat", Vector2(225, 84), 2, 38.0]],
+        "m5": [["liz", Vector2(180, 96), 4, 28.0], ["slime", Vector2(130, 125), 3, 22.0]],
+        "m6": [["liz", Vector2(160, 118), 5, 30.0], ["bat", Vector2(115, 95), 3, 38.0]],
+        "m7": [["liz", Vector2(170, 95), 4, 29.0], ["bat", Vector2(235, 85), 3, 40.0]],
+        "m8": [["liz", Vector2(155, 105), 4, 30.0], ["slime", Vector2(110, 125), 3, 24.0]],
+        "m9": [["liz", Vector2(160, 92), 5, 31.0], ["bat", Vector2(215, 105), 3, 40.0]]
+    }
+    var list: Array = pool.get(room_id, [])
+    for item in list:
+        enemies.append({"type": item[0], "pos": item[1], "hp": item[2], "max_hp": item[2], "spd": item[3], "dir": Vector2.DOWN, "ai_t": 0.4, "hit_t": 0.0, "boss": false})
+
+func rid_is_safe() -> bool:
+    return room_id == "m3" or room_id == "m11"
+
 func _load_sprites_from_data():
     if SData.HEX.length() < SData.W * SData.H * 8:
-        status_text = "INFO: Data Sprite Kosong"
         return
     var img := Image.new()
     img.create(SData.W, SData.H, false, Image.FORMAT_RGBA8)
@@ -141,20 +195,15 @@ func _load_sprites_from_data():
             img.set_pixel(x, y, Color8(r, g, b, a))
             idx += 8
     img.unlock()
-
     var cw := SData.W / 4
     var ch := SData.H / 2
-    var names := [
-        ["h_down", "h_down_w1", "h_side", "h_up"],
-        ["liz_idle", "liz_walk", "slime", "bat"]
-    ]
+    var names := [["h_down", "h_down_w1", "h_side", "h_up"], ["liz_idle", "liz_walk", "slime", "bat"]]
     var raw_cells := {}
     for r in range(2):
         for c in range(4):
             var cell := img.get_rect(Rect2(c * cw, r * ch, cw, ch))
             raw_cells[names[r][c]] = cell
             sprites[names[r][c]] = _to_tex(cell)
-
     if raw_cells.has("h_down"):
         sprites["h_down_w2"] = _to_tex(_make_step_variant(raw_cells["h_down"], false))
     if raw_cells.has("h_side"):
@@ -168,23 +217,34 @@ func _load_sprites_from_data():
     if raw_cells.has("h_up"):
         sprites["h_up_w1"] = _to_tex(_make_step_variant(raw_cells["h_up"], true))
         sprites["h_up_w2"] = _to_tex(_make_step_variant(raw_cells["h_up"], false))
-        
+
 func _setup_color_grade():
     var mod := CanvasModulate.new()
     mod.color = Color(1.06, 1.03, 0.92, 1.0)
     add_child(mod)
-
     var env := Environment.new()
     env.background_mode = Environment.BG_CANVAS
     env.adjustment_enabled = true
     env.adjustment_brightness = 1.15
     env.adjustment_contrast = 1.18
     env.adjustment_saturation = 1.25
-
     var we := WorldEnvironment.new()
     we.environment = env
     add_child(we)
-    
+
+func _load_sfx():
+    for k in ["slash", "bow", "hit", "hurt"]:
+        var path: String = "res://assets/" + str(k) + ".wav"
+        if ResourceLoader.exists(path):
+            var p := AudioStreamPlayer.new()
+            p.stream = load(path)
+            add_child(p)
+            sfx[k] = p
+
+func _play_sfx(k: String):
+    if sfx.has(k) and sfx[k] != null:
+        sfx[k].play()
+
 func _ready():
     var c := Control.new()
     ui_font = c.get_font("font")
@@ -197,11 +257,10 @@ func _ready():
     btns["RIGHT"] = Rect2(51, 133, 20, 20)
     btns["ATK"] = Rect2(284, 140, 24, 24)
     btns["BOW"] = Rect2(252, 148, 22, 22)
-    _load_map()
     _load_sprites_from_data()
     _setup_color_grade()
-    _spawn_enemies()
     _load_sfx()
+    _enter_room("m1", Vector2(160, 118))
 
 func _notification(what):
     if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -215,14 +274,15 @@ func _do_sword():
     var aim := player_dir.normalized()
     var hit_center := player_pos + Vector2(0, -8) + aim * 16.0
     for e in enemies:
-        if e["hp"] > 0 and hit_center.distance_to(e["pos"] + Vector2(0, -8)) < 20.0:
-            e["hp"] -= 1
+        var rad := 26.0 if e["boss"] else 20.0
+        if e["hp"] > 0 and hit_center.distance_to(e["pos"] + Vector2(0, -8)) < rad:
+            e["hp"] -= sword_dmg
             e["hit_t"] = 0.2
-            e["pos"] += aim * 10.0
+            e["pos"] += aim * (5.0 if e["boss"] else 10.0)
             _play_sfx("hit")
 
 func _do_bow():
-    if arrows.size() >= 3:
+    if arrows.size() >= max_arrows:
         return
     _play_sfx("bow")
     var aim := player_dir.normalized()
@@ -253,10 +313,65 @@ func _dpad(p: Vector2) -> Vector2:
     if btns["RIGHT"].has_point(p): return Vector2.RIGHT
     return Vector2.ZERO
 
+func _check_room_events():
+    var ex: Dictionary = room_exits.get(room_id, {})
+    if player_pos.y < 14.0 and ex.has("UP"):
+        var dst: Array = ex["UP"]
+        _enter_room(dst[0], dst[1])
+        return
+    if player_pos.y > 175.0 and ex.has("DOWN"):
+        var dst: Array = ex["DOWN"]
+        _enter_room(dst[0], dst[1])
+        return
+    if player_pos.x < 10.0 and ex.has("LEFT"):
+        var dst: Array = ex["LEFT"]
+        _enter_room(dst[0], dst[1])
+        return
+    if player_pos.x > 310.0 and ex.has("RIGHT"):
+        var dst: Array = ex["RIGHT"]
+        _enter_room(dst[0], dst[1])
+        return
+    if room_id == "m3" and player_pos.y < 54.0 and (not seals["emerald"] or not seals["sun"]):
+        if msg_t <= 0.2:
+            _show_msg("Gerbang Terkunci: Butuh 2 Segel!")
+    if room_id == "m2" and not opened_chests.has("m2") and player_pos.distance_to(Vector2(114, 96)) < 16.0:
+        opened_chests["m2"] = true
+        player_max_hp += 2
+        player_hp = player_max_hp
+        _play_sfx("bow")
+        _show_msg("Peti: +1 Kotak Nyawa!")
+    if room_id == "m5" and not opened_chests.has("m5") and player_pos.distance_to(Vector2(86, 86)) < 18.0:
+        opened_chests["m5"] = true
+        max_arrows = 5
+        _play_sfx("bow")
+        _show_msg("Peti: Busur Cepat (5 Panah)!")
+    if room_id == "m7" and not opened_chests.has("m7") and player_pos.distance_to(Vector2(215, 76)) < 18.0:
+        opened_chests["m7"] = true
+        sword_dmg = 2
+        _play_sfx("bow")
+        _show_msg("Peti: Pedang Api (2x Damage)!")
+    if room_id == "m11" and not game_won and player_pos.distance_to(Vector2(160, 62)) < 22.0:
+        game_won = true
+        player_hp = player_max_hp
+        _play_sfx("bow")
+        _show_msg("SELAMAT! Relik Angin Ditemukan!")
+    var alive_cnt := 0
+    for e in enemies:
+        if e["hp"] > 0:
+            alive_cnt += 1
+    if room_id == "m6" and alive_cnt == 0 and not seals["emerald"] and player_pos.distance_to(Vector2(160, 128)) < 22.0:
+        seals["emerald"] = true
+        _play_sfx("bow")
+        _show_msg("SEGEL ZAMRUD AKTIF! (1/2)")
+    if room_id == "m9" and alive_cnt == 0 and not seals["sun"] and player_pos.distance_to(Vector2(160, 64)) < 24.0:
+        seals["sun"] = true
+        _play_sfx("bow")
+        _show_msg("SEGEL MATAHARI AKTIF! (2/2)")
 func _process(delta: float):
     anim_t += delta
     if hurt_t > 0.0: hurt_t -= delta
     if atk_t > 0.0: atk_t -= delta
+    if msg_t > 0.0: msg_t -= delta
 
     var mv := touch_dir
     if Input.is_action_pressed("ui_up"): mv.y -= 1
@@ -275,14 +390,17 @@ func _process(delta: float):
         if not _blocked(player_pos.x, ny):
             player_pos.y = ny
 
+    _check_room_events()
+
     for a in arrows:
         a["life"] -= delta
-        a["pos"] += a["dir"] * 170.0 * delta
+        a["pos"] += a["dir"] * 175.0 * delta
         if _blocked(a["pos"].x, a["pos"].y + 8):
             a["life"] = 0.0
         for e in enemies:
-            if e["hp"] > 0 and a["life"] > 0.0 and a["pos"].distance_to(e["pos"] + Vector2(0, -8)) < 14.0:
-                e["hp"] -= 1
+            var hit_r := 20.0 if e["boss"] else 14.0
+            if e["hp"] > 0 and a["life"] > 0.0 and a["pos"].distance_to(e["pos"] + Vector2(0, -8)) < hit_r:
+                e["hp"] -= sword_dmg
                 e["hit_t"] = 0.2
                 a["life"] = 0.0
                 _play_sfx("hit")
@@ -299,7 +417,8 @@ func _process(delta: float):
             e["hit_t"] -= delta
         e["ai_t"] -= delta
         var to_p: Vector2 = player_pos - e["pos"]
-        if to_p.length() < 75.0:
+        var chase_r := 130.0 if e["boss"] else 75.0
+        if to_p.length() < chase_r:
             e["dir"] = to_p.normalized()
         elif e["ai_t"] <= 0.0:
             e["ai_t"] = 1.4
@@ -308,17 +427,18 @@ func _process(delta: float):
         var enx: float = e["pos"].x + e["dir"].x * e["spd"] * delta
         var eny: float = e["pos"].y + e["dir"].y * e["spd"] * delta
         if e["type"] == "bat" or not _blocked(enx, e["pos"].y):
-            e["pos"].x = clamp(enx, 36.0, 308.0)
+            e["pos"].x = clamp(enx, 18.0, 302.0)
         if e["type"] == "bat" or not _blocked(e["pos"].x, eny):
-            e["pos"].y = clamp(eny, 26.0, 170.0)
-        if hurt_t <= 0.0 and e["pos"].distance_to(player_pos) < 12.0:
+            e["pos"].y = clamp(eny, 22.0, 168.0)
+        var touch_r := 18.0 if e["boss"] else 12.0
+        if hurt_t <= 0.0 and e["pos"].distance_to(player_pos) < touch_r:
             player_hp -= 1
             hurt_t = 0.9
             _play_sfx("hurt")
             if player_hp <= 0:
                 player_hp = player_max_hp
-                player_pos = Vector2(160, 118)
-                _spawn_enemies()
+                _enter_room("m1", Vector2(160, 118))
+                _show_msg("Kalah! Kembali ke Gerbang Awal")
     update()
 func _draw():
     if map_top != null and map_bot != null:
@@ -327,19 +447,31 @@ func _draw():
     else:
         draw_rect(Rect2(0, 0, 320, 180), Color("2d5a27"))
 
+    var chest_spots := {"m2": Vector2(114, 96), "m5": Vector2(86, 86), "m7": Vector2(215, 76)}
+    if chest_spots.has(room_id):
+        var cp: Vector2 = chest_spots[room_id]
+        var is_op := opened_chests.has(room_id)
+        draw_rect(Rect2(cp - Vector2(6, 5), Vector2(12, 9)), Color("78350f") if is_op else Color("d97706"))
+        draw_rect(Rect2(cp - Vector2(6, 5), Vector2(12, 9)), Color("fef08a"), false)
+
     for e in enemies:
         if e["hp"] <= 0:
             continue
-        draw_rect(Rect2(e["pos"] + Vector2(-5, -2), Vector2(10, 3)), Color(0, 0, 0, 0.4))
+        var sc := 1.25 if e["boss"] else 0.72
+        draw_rect(Rect2(e["pos"] + Vector2(-5 * sc, -2), Vector2(10 * sc, 3)), Color(0, 0, 0, 0.4))
         var ek: String = e["type"]
         if ek == "liz":
             ek = "liz_walk" if int(anim_t * 6.0) % 2 == 1 else "liz_idle"
         var bob := sin(anim_t * 8.0) * 2.0 if e["type"] == "bat" else 0.0
-        var col := Color(1, 0.3, 0.3) if e["hit_t"] > 0.0 else Color.white
+        var col := Color(1, 0.3, 0.3) if e["hit_t"] > 0.0 else (Color(1.0, 0.65, 0.35) if e["boss"] else Color.white)
         if sprites.has(ek):
             var etex = sprites[ek]
-            var esz = etex.get_size() * 0.72
+            var esz = etex.get_size() * sc
             draw_texture_rect(etex, Rect2(e["pos"].x - esz.x * 0.5, e["pos"].y - esz.y - bob, esz.x, esz.y), false, col)
+        if e["boss"]:
+            var bw := 60.0 * (float(e["hp"]) / float(e["max_hp"]))
+            draw_rect(Rect2(130, 18, 60, 4), Color(0.1, 0.1, 0.1, 0.8))
+            draw_rect(Rect2(130, 18, bw, 4), Color("ef4444"))
 
     draw_rect(Rect2(player_pos + Vector2(-6, -2), Vector2(12, 4)), Color(0, 0, 0, 0.45))
 
@@ -375,33 +507,49 @@ func _draw():
         var prog := 1.0 - (atk_t / 0.25)
         var sw_ang: float = ang + lerp(-1.15, 1.15, prog)
         var sw_dir := Vector2(cos(sw_ang), sin(sw_ang))
-        # Bilah pedang (gagang emas + bilah baja biru terang)
+        var c_outer := Color(0.9, 0.3, 0.05, 0.65) if sword_dmg > 1 else Color(0.05, 0.35, 0.85, 0.55)
+        var c_mid := Color(0.98, 0.75, 0.14, 0.9) if sword_dmg > 1 else Color(0.22, 0.74, 0.97, 0.85)
         draw_line(base + sw_dir * 4.0, base + sw_dir * 8.0, Color("f59e0b"), 2.5)
-        draw_line(base + sw_dir * 8.0, base + sw_dir * 20.0, Color("e0f2fe"), 2.5)
-        # Efek tebasan sabit (arc slash) 3 lapis kontras
-        draw_arc(base, 17.0, ang - 1.1, sw_ang, 10, Color(0.05, 0.35, 0.85, 0.55), 4.0)
-        draw_arc(base, 17.5, ang - 1.0, sw_ang, 10, Color(0.22, 0.74, 0.97, 0.85), 2.5)
+        draw_line(base + sw_dir * 8.0, base + sw_dir * 20.0, Color("fef08a") if sword_dmg > 1 else Color("e0f2fe"), 2.5)
+        draw_arc(base, 17.0, ang - 1.1, sw_ang, 10, c_outer, 4.0)
+        draw_arc(base, 17.5, ang - 1.0, sw_ang, 10, c_mid, 2.5)
         draw_arc(base, 18.0, ang - 0.8, sw_ang, 10, Color(1.0, 1.0, 1.0, 0.95), 1.2)
 
     for a in arrows:
         var d: Vector2 = a["dir"]
         var p: Vector2 = a["pos"]
         var perp := Vector2(-d.y, d.x)
-        # Jejak angin panah
         draw_line(p - d * 10.0, p - d * 17.0, Color(0.7, 0.95, 1.0, 0.45), 1.5)
-        # Batang kayu & bulu ekor merah
         draw_line(p - d * 9.0, p, Color("92400e"), 2.0)
         draw_line(p - d * 10.0, p - d * 7.5, Color("ef4444"), 2.5)
-        # Mata panah baja runcing (segitiga)
         var tip := PoolVector2Array([p + d * 4.0, p - d * 1.5 + perp * 2.5, p - d * 1.5 - perp * 2.5])
         draw_colored_polygon(tip, Color("38bdf8"))
 
     for i in range(player_max_hp / 2):
-        var hx := 8 + i * 12
+        var hx := 8 + i * 11
         var hp_val := player_hp - i * 2
         var hc := Color("ef4444") if hp_val >= 2 else (Color("f97316") if hp_val == 1 else Color(0.2, 0.2, 0.2, 0.7))
-        draw_rect(Rect2(hx, 6, 9, 7), hc)
-        draw_rect(Rect2(hx, 6, 9, 7), Color.white, false)
+        draw_rect(Rect2(hx, 6, 8, 6), hc)
+        draw_rect(Rect2(hx, 6, 8, 6), Color.white, false)
+
+    draw_circle(Vector2(66, 9), 3.0, Color("10b981") if seals["emerald"] else Color(0.2, 0.2, 0.2, 0.7))
+    draw_circle(Vector2(75, 9), 3.0, Color("f59e0b") if seals["sun"] else Color(0.2, 0.2, 0.2, 0.7))
+
+    var mm_origin := Vector2(286, 20)
+    for rid in room_coords.keys():
+        if not visited_rooms.has(rid):
+            continue
+        var rc: Vector2 = room_coords[rid]
+        var rx := mm_origin.x + rc.x * 7.0
+        var ry := mm_origin.y + rc.y * 5.0
+        var mcol := Color("38bdf8") if rid == room_id else Color(0.85, 0.9, 0.95, 0.65)
+        draw_rect(Rect2(rx, ry, 5.5, 3.8), mcol)
+
+    if msg_t > 0.0 and msg_text != "":
+        draw_rect(Rect2(60, 156, 200, 16), Color(0, 0, 0, 0.65))
+        draw_set_transform(Vector2(68, 167), 0.0, Vector2(0.55, 0.55))
+        draw_string(ui_font, Vector2.ZERO, msg_text, Color("fef08a"))
+        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
     for k in ["UP", "DOWN", "LEFT", "RIGHT"]:
         draw_rect(btns[k], Color(1, 1, 1, 0.22))
