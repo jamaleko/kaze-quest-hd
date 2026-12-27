@@ -45,11 +45,11 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Generate SpriteData.gd & Split HD MapData
+      - name: Generate SpriteData.gd, HD MapData & Retro WAV
         run: |
           python3 - << 'EOF'
           from PIL import Image
-          import zlib, struct, os
+          import zlib, struct, os, wave, random
 
           CELL = 32
           COLS, ROWS = 4, 2
@@ -167,4 +167,3 @@ jobs:
         with:
           name: KazeQuestHD-Prototype-APK
           path: build/KazeQuestHD.apk
-
