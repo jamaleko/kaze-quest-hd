@@ -349,11 +349,32 @@ func _draw():
         draw_texture_rect(tex, Rect2(player_pos.x - sz.x * 0.5, player_pos.y - sz.y, sz.x, sz.y), false, pcol)
 
     if atk_t > 0.0:
-        var sc := player_pos + Vector2(0, -8) + player_dir.normalized() * 14.0
-        draw_circle(sc, 10.0, Color(1.0, 0.95, 0.6, 0.55))
+        var aim := player_dir.normalized()
+        var base := player_pos + Vector2(0, -8)
+        var ang := aim.angle()
+        var prog := 1.0 - (atk_t / 0.25)
+        var sw_ang := ang + lerp(-1.15, 1.15, prog)
+        var sw_dir := Vector2(cos(sw_ang), sin(sw_ang))
+        # Bilah pedang (gagang emas + bilah baja biru terang)
+        draw_line(base + sw_dir * 4.0, base + sw_dir * 8.0, Color("f59e0b"), 2.5)
+        draw_line(base + sw_dir * 8.0, base + sw_dir * 20.0, Color("e0f2fe"), 2.5)
+        # Efek tebasan sabit (arc slash) 3 lapis kontras
+        draw_arc(base, 17.0, ang - 1.1, sw_ang, 10, Color(0.05, 0.35, 0.85, 0.55), 4.0)
+        draw_arc(base, 17.5, ang - 1.0, sw_ang, 10, Color(0.22, 0.74, 0.97, 0.85), 2.5)
+        draw_arc(base, 18.0, ang - 0.8, sw_ang, 10, Color(1.0, 1.0, 1.0, 0.95), 1.2)
 
     for a in arrows:
-        draw_line(a["pos"], a["pos"] - a["dir"] * 8.0, Color("fef08a"), 2.0)
+        var d: Vector2 = a["dir"]
+        var p: Vector2 = a["pos"]
+        var perp := Vector2(-d.y, d.x)
+        # Jejak angin panah
+        draw_line(p - d * 10.0, p - d * 17.0, Color(0.7, 0.95, 1.0, 0.45), 1.5)
+        # Batang kayu & bulu ekor merah
+        draw_line(p - d * 9.0, p, Color("92400e"), 2.0)
+        draw_line(p - d * 10.0, p - d * 7.5, Color("ef4444"), 2.5)
+        # Mata panah baja runcing (segitiga)
+        var tip := PackedVector2Array([p + d * 4.0, p - d * 1.5 + perp * 2.5, p - d * 1.5 - perp * 2.5])
+        draw_colored_polygon(tip, Color("38bdf8"))
 
     for i in range(player_max_hp / 2):
         var hx := 8 + i * 12
