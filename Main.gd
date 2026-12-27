@@ -4,24 +4,6 @@ const SData = preload("res://SpriteData.gd")
 const MTop = preload("res://MapTop.gd")
 const MBot = preload("res://MapBot.gd")
 
-const WALLS = [
-	Rect2(0, 0, 33, 180),
-	Rect2(33, 46, 76, 16),
-	Rect2(107, 36, 65, 16),
-	Rect2(206, 36, 70, 16),
-	Rect2(274, 46, 46, 16),
-	Rect2(50, 44, 54, 62),
-	Rect2(70, 104, 15, 14),
-	Rect2(114, 54, 18, 14),
-	Rect2(142, 48, 15, 34),
-	Rect2(104, 78, 36, 14),
-	Rect2(232, 54, 42, 16),
-	Rect2(236, 114, 84, 22),
-	Rect2(218, 130, 24, 50),
-	Rect2(194, 148, 22, 16),
-	Rect2(28, 152, 42, 28)
-]
-
 var player_pos := Vector2(160, 118)
 var player_dir := Vector2.DOWN
 var player_speed := 75.0
@@ -32,6 +14,7 @@ var sprites := {}
 var map_top: ImageTexture
 var map_bot: ImageTexture
 var status_text := "Memuat..."
+var walls := []
 
 var dpad_id := -1
 var touch_dir := Vector2.ZERO
@@ -40,7 +23,7 @@ var ui_font: Font
 
 func _can_walk(p: Vector2) -> bool:
 	var box := Rect2(p.x - 5.0, p.y - 4.0, 10.0, 5.0)
-	for w in WALLS:
+	for w in walls:
 		if box.intersects(w):
 			return false
 	return true
@@ -152,6 +135,21 @@ func _ready():
 	btns["DOWN"] = Rect2(31, 153, 20, 20)
 	btns["LEFT"] = Rect2(11, 133, 20, 20)
 	btns["RIGHT"] = Rect2(51, 133, 20, 20)
+	walls.append(Rect2(0, 0, 33, 180))
+	walls.append(Rect2(33, 46, 76, 16))
+	walls.append(Rect2(107, 36, 65, 16))
+	walls.append(Rect2(206, 36, 70, 16))
+	walls.append(Rect2(274, 46, 46, 16))
+	walls.append(Rect2(50, 44, 54, 62))
+	walls.append(Rect2(70, 104, 15, 14))
+	walls.append(Rect2(114, 54, 18, 14))
+	walls.append(Rect2(142, 48, 15, 34))
+	walls.append(Rect2(104, 78, 36, 14))
+	walls.append(Rect2(232, 54, 42, 16))
+	walls.append(Rect2(236, 114, 84, 22))
+	walls.append(Rect2(218, 130, 24, 50))
+	walls.append(Rect2(194, 148, 22, 16))
+	walls.append(Rect2(28, 152, 42, 28))
 	_load_map()
 	_load_sprites_from_data()
 
