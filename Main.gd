@@ -242,7 +242,7 @@ func _spawn_room_enemies():
         enemies.append({"type": "liz", "pos": Vector2(160, 82), "hp": 14, "max_hp": 14, "spd": 34.0, "dir": Vector2.DOWN, "ai_t": 0.0, "hit_t": 0.0, "boss": true})
         return
     var pool := {
-        "m1": [["liz", Vector2(188, 66), 3, 25.0], ["slime", Vector2(138, 128), 2, 20.0]],
+        "m1": [["slime", Vector2(188, 52), 2, 18.0]],
         "m2": [["slime", Vector2(140, 88), 2, 22.0], ["bat", Vector2(185, 65), 2, 36.0]],
         "m4": [["slime", Vector2(105, 88), 3, 22.0], ["bat", Vector2(225, 84), 2, 38.0]],
         "m5": [["liz", Vector2(180, 96), 4, 28.0], ["slime", Vector2(130, 125), 3, 22.0]],
@@ -331,6 +331,7 @@ func _load_audio():
 func _play_sfx(k: String):
     if sfx.has(k) and sfx[k] != null:
         sfx[k].play()
+        
 func _start_new_game():
     game_won = false
     opened_chests.clear()
@@ -341,9 +342,9 @@ func _start_new_game():
     max_arrows = 3
     visited_rooms = {"m1": true}
     game_state = "PLAY"
-    _enter_room("m1", Vector2(160, 118), true)
+    _enter_room("m1", Vector2(160, 146), true)
     _sync_bgm()
-
+    
 func _ready():
     var c := Control.new()
     ui_font = c.get_font("font")
@@ -361,7 +362,7 @@ func _ready():
     _load_audio()
     has_save = _load_save_data()
     if not has_save:
-        _enter_room("m1", Vector2(160, 118), false)
+        _enter_room("m1", Vector2(160, 146), false)
     game_state = "TITLE"
     game_won = false
     _sync_bgm()
