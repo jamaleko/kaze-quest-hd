@@ -14,38 +14,11 @@ var sprites := {}
 var map_top: ImageTexture
 var map_bot: ImageTexture
 var status_text := "Memuat..."
-var solid_rects := []
 
 var dpad_id := -1
 var touch_dir := Vector2.ZERO
 var btns := {}
 var ui_font: Font
-
-func _init_collisions():
-	solid_rects = [
-		Rect2(0, 0, 33, 180),
-		Rect2(33, 46, 76, 16),
-		Rect2(107, 36, 65, 16),
-		Rect2(206, 36, 70, 16),
-		Rect2(274, 46, 46, 16),
-		Rect2(50, 44, 54, 62),
-		Rect2(70, 104, 15, 14),
-		Rect2(114, 54, 18, 14),
-		Rect2(142, 48, 15, 34),
-		Rect2(104, 78, 36, 14),
-		Rect2(232, 54, 42, 16),
-		Rect2(236, 114, 84, 22),
-		Rect2(218, 130, 24, 50),
-		Rect2(194, 148, 22, 16),
-		Rect2(28, 152, 42, 28)
-	]
-
-func _can_walk(p: Vector2) -> bool:
-	var foot_box := Rect2(p.x - 5, p.y - 4, 10, 5)
-	for r in solid_rects:
-		if foot_box.intersects(r):
-			return false
-	return true
 
 func _make_step_variant(src: Image, shift_left_leg: bool) -> Image:
 	var w := src.get_width()
@@ -99,7 +72,8 @@ func _load_map():
 		return
 	map_top = _decode_rgb(MTop.W, MTop.H, MTop.HEX)
 	map_bot = _decode_rgb(MBot.W, MBot.H, MBot.HEX)
-	status_text = "OK: Kaze HD + Collision"
+	status_text = "OK: Kaze HD 320x180"
+
 func _load_sprites_from_data():
 	if SData.HEX.length() < SData.W * SData.H * 8:
 		status_text = "INFO: Data Sprite Kosong"
@@ -154,7 +128,6 @@ func _ready():
 	btns["DOWN"] = Rect2(31, 153, 20, 20)
 	btns["LEFT"] = Rect2(11, 133, 20, 20)
 	btns["RIGHT"] = Rect2(51, 133, 20, 20)
-	_init_collisions()
 	_load_map()
 	_load_sprites_from_data()
 
@@ -193,13 +166,9 @@ func _process(delta):
 	if is_moving:
 		mv = mv.normalized()
 		player_dir = mv
-		var step := mv * player_speed * delta
-		var nx := Vector2(clamp(player_pos.x + step.x, 36.0, 312.0), player_pos.y)
-		if _can_walk(nx):
-			player_pos.x = nx.x
-		var ny := Vector2(player_pos.x, clamp(player_pos.y + step.y, 10.0, 174.0))
-		if _can_walk(ny):
-			player_pos.y = ny.y
+		player_pos += mv * player_speed * delta
+		player_pos.x = clamp(player_pos.x, 16.0, 304.0)
+		player_pos.y = clamp(player_pos.y, 24.0, 168.0)
 	update()
 
 func _draw():
@@ -246,3 +215,4 @@ func _draw():
 	draw_set_transform(Vector2(8, 14), 0.0, Vector2(0.55, 0.55))
 	draw_string(ui_font, Vector2.ZERO, status_text, Color.white)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
