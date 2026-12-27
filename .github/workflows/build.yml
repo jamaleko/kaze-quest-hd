@@ -45,7 +45,7 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Generate SpriteData.gd & HD Map PNG
+      - name: Generate SpriteData.gd & Split HD MapData
         run: |
           python3 - << 'EOF'
           from PIL import Image
@@ -125,9 +125,25 @@ jobs:
           with open("SpriteData.gd", "w") as f:
               f.write("\n".join(lines) + "\n")
 
+          def write_map_part(fname, img_part):
+              w_p, h_p = img_part.size
+              px = img_part.load()
+              mbuf = []
+              for y in range(h_p):
+                  for x in range(w_p):
+                      r, g, b = px[x, y]
+                      mbuf.append(f"{r:02x}{g:02x}{b:02x}")
+              with open(fname, "w") as f:
+                  f.write(f"extends Reference\nconst W := {w_p}\nconst H := {h_p}\nconst HEX := \"{''.join(mbuf)}\"\n")
+
           if os.path.exists("assets/map_grassland.png"):
               mraw = Image.open("assets/map_grassland.png").convert("RGB").resize((320, 180), Image.NEAREST)
-              mraw.save("map_hd.png", "PNG")
+              write_map_part("MapTop.gd", mraw.crop((0, 0, 320, 90)))
+              write_map_part("MapBot.gd", mraw.crop((0, 90, 320, 180)))
+          else:
+              for fn in ["MapTop.gd", "MapBot.gd"]:
+                  with open(fn, "w") as f:
+                      f.write("extends Reference\nconst W := 320\nconst H := 90\nconst HEX := \"\"\n")
 
           w, h = 512, 512
           raw = bytearray()
@@ -151,3 +167,4 @@ jobs:
         with:
           name: KazeQuestHD-Prototype-APK
           path: build/KazeQuestHD.apk
+
