@@ -48,7 +48,7 @@ jobs:
       - name: Generate SpriteData.gd & MapData.gd
         run: |
           python3 - << 'EOF'
-          from PIL import Image
+          from PIL import Image, ImageEnhance
           import zlib, struct, os
 
           CELL = 32
@@ -124,18 +124,21 @@ jobs:
           with open("SpriteData.gd", "w") as f:
               f.write("\n".join(lines) + "\n")
 
-          MW, MH = 320, 180
-          mlines = ["extends Reference", f"const W := {MW}", f"const H := {MH}", "const ROWS := ["]
+          MW, MH = 160, 90
+          mlines = ["extends Reference", f"const W := {MW}", f"const H := {MH}", "const HEX := \""]
           if os.path.exists("assets/map_grassland.png"):
               mraw = Image.open("assets/map_grassland.png").convert("RGB").resize((MW, MH), Image.NEAREST)
+              mraw = ImageEnhance.Sharpness(mraw).enhance(1.6)
+              mraw = ImageEnhance.Color(mraw).enhance(1.25)
               mpx = mraw.load()
+              mbuf = []
               for y in range(MH):
-                  mbuf = []
                   for x in range(MW):
                       r, g, b = mpx[x, y]
                       mbuf.append(f"{r:02x}{g:02x}{b:02x}")
-                  mlines.append("\t\"" + "".join(mbuf) + "\",")
-          mlines.append("]")
+              mlines[-1] += "".join(mbuf) + "\""
+          else:
+              mlines[-1] += "\""
           with open("MapData.gd", "w") as f:
               f.write("\n".join(mlines) + "\n")
 
@@ -161,3 +164,4 @@ jobs:
         with:
           name: KazeQuestHD-Prototype-APK
           path: build/KazeQuestHD.apk
+
