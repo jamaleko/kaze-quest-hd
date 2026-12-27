@@ -45,11 +45,11 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Generate SpriteData.gd, HD MapData & Retro WAV
+      - name: Generate SpriteData.gd & MapData.gd
         run: |
           python3 - << 'EOF'
           from PIL import Image
-          import zlib, struct, os, wave, random
+          import zlib, struct, os
 
           CELL = 32
           COLS, ROWS = 4, 2
@@ -125,25 +125,21 @@ jobs:
           with open("SpriteData.gd", "w") as f:
               f.write("\n".join(lines) + "\n")
 
-          def write_map_part(fname, img_part):
-              w_p, h_p = img_part.size
-              px = img_part.load()
-              mbuf = []
-              for y in range(h_p):
-                  for x in range(w_p):
-                      r, g, b = px[x, y]
-                      mbuf.append(f"{r:02x}{g:02x}{b:02x}")
-              with open(fname, "w") as f:
-                  f.write(f"extends Reference\nconst W := {w_p}\nconst H := {h_p}\nconst HEX := \"{''.join(mbuf)}\"\n")
-
+          MW, MH = 160, 90
+          mlines = ["extends Reference", f"const W := {MW}", f"const H := {MH}", "const HEX := \""]
           if os.path.exists("assets/map_grassland.png"):
-              mraw = Image.open("assets/map_grassland.png").convert("RGB").resize((320, 180), Image.NEAREST)
-              write_map_part("MapTop.gd", mraw.crop((0, 0, 320, 90)))
-              write_map_part("MapBot.gd", mraw.crop((0, 90, 320, 180)))
+              mraw = Image.open("assets/map_grassland.png").convert("RGB").resize((MW, MH), Image.NEAREST)
+              mpx = mraw.load()
+              mbuf = []
+              for y in range(MH):
+                  for x in range(MW):
+                      r, g, b = mpx[x, y]
+                      mbuf.append(f"{r:02x}{g:02x}{b:02x}")
+              mlines[-1] += "".join(mbuf) + "\""
           else:
-              for fn in ["MapTop.gd", "MapBot.gd"]:
-                  with open(fn, "w") as f:
-                      f.write("extends Reference\nconst W := 320\nconst H := 90\nconst HEX := \"\"\n")
+              mlines[-1] += "\""
+          with open("MapData.gd", "w") as f:
+              f.write("\n".join(mlines) + "\n")
 
           w, h = 512, 512
           raw = bytearray()
