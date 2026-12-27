@@ -373,7 +373,7 @@ func _draw():
         draw_line(p - d * 9.0, p, Color("92400e"), 2.0)
         draw_line(p - d * 10.0, p - d * 7.5, Color("ef4444"), 2.5)
         # Mata panah baja runcing (segitiga)
-        var tip := PackedVector2Array([p + d * 4.0, p - d * 1.5 + perp * 2.5, p - d * 1.5 - perp * 2.5])
+        var tip := PoolVector2Array([p + d * 4.0, p - d * 1.5 + perp * 2.5, p - d * 1.5 - perp * 2.5])
         draw_colored_polygon(tip, Color("38bdf8"))
 
     for i in range(player_max_hp / 2):
