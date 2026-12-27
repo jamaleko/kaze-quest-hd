@@ -16,8 +16,9 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Accept Android SDK Licenses
+      - name: Install Pillow & Accept Android SDK Licenses
         run: |
+          pip install -q pillow
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Download Godot 3.5.3 Headless & Templates
@@ -44,10 +45,25 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Generate Retro WAVs & Game Icon
+      - name: Optimize PNGs, Generate WAVs & Game Icon
         run: |
           python3 - << 'EOF'
+          from PIL import Image
           import wave, struct, random, zlib
+
+          # Kecilkan map ke 320x180 di server agar instan dimuat di HP
+          bg = Image.open("assets/map_grassland.png").convert("RGBA").resize((320, 180), Image.NEAREST)
+          bg.save("assets/map_grassland.png")
+
+          # Bersihkan background magenta & kecilkan sprite sheet ke 128x64 (32x32 per sprite)
+          sheet = Image.open("assets/sprites_sheet.png").convert("RGBA").resize((128, 64), Image.NEAREST)
+          px = sheet.load()
+          for y in range(64):
+              for x in range(128):
+                  r, g, b, _ = px[x, y]
+                  if r > 160 and b > 160 and g < 120:
+                      px[x, y] = (0, 0, 0, 0)
+          sheet.save("assets/sprites_sheet.png")
 
           def make_wav(filename, dur, f1, f2, noise_mix):
               rate = 44100; n = int(dur * rate); phase = 0.0
