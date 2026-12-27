@@ -136,6 +136,55 @@ jobs:
           with open("icon.png", "wb") as f:
               f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
           EOF
+      - name: Generate Retro WAV Sounds & BGM
+        run: |
+          python3 - << 'EOF'
+          import wave, struct, random
+
+          def make_wav(filename, dur, f1, f2, noise_mix):
+              rate = 44100
+              n = int(dur * rate)
+              phase = 0.0
+              with wave.open(filename, 'w') as wf:
+                  wf.setnchannels(1)
+                  wf.setsampwidth(2)
+                  wf.setframerate(rate)
+                  frames = bytearray()
+                  for i in range(n):
+                      t = i / float(n)
+                      freq = f1 + (f2 - f1) * t
+                      phase += freq / rate
+                      sq = 1.0 if (phase % 1.0) < 0.5 else -1.0
+                      nz = random.uniform(-1.0, 1.0)
+                      val = sq * (1.0 - noise_mix) + nz * noise_mix
+                      env = (1.0 - t) * 0.45
+                      frames += struct.pack('<h', int(val * env * 32767))
+                  wf.writeframes(frames)
+
+          def make_bgm(filename):
+              rate = 22050
+              notes = [261.63, 329.63, 392.00, 523.25, 392.00, 329.63, 293.66, 349.23,
+                       440.00, 523.25, 440.00, 349.23, 246.94, 293.66, 392.00, 493.88,
+                       392.00, 293.66, 261.63, 329.63, 392.00, 329.63, 261.63, 0.0]
+              step_dur = 0.22
+              with wave.open(filename, 'w') as wf:
+                  wf.setnchannels(1)
+                  wf.setsampwidth(2)
+                  wf.setframerate(rate)
+                  frames = bytearray()
+                  for freq in notes:
+                      n = int(step_dur * rate)
+                      for i in range(n):
+                          val = 0.0 if freq <= 0 else (1.0 if ((i * freq / rate) % 1.0) < 0.35 else -1.0) * max(0.0, 1.0 - (i / float(n)) * 0.6) * 0.16
+                          frames += struct.pack('<h', int(val * 32767))
+                  wf.writeframes(frames)
+
+          make_wav('slash.wav', 0.11, 950.0, 220.0, 0.65)
+          make_wav('hit.wav',   0.12, 320.0, 110.0, 0.15)
+          make_wav('kill.wav',  0.22, 420.0, 65.0,  0.50)
+          make_wav('hurt.wav',  0.24, 240.0, 80.0,  0.10)
+          make_bgm('bgm.wav')
+          EOF
 
       - name: Export Prototype APK
         run: |
