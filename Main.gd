@@ -94,6 +94,7 @@ func _load_map():
     map_top = _decode_rgb(MTop.W, MTop.H, MTop.HEX)
     map_bot = _decode_rgb(MBot.W, MBot.H, MBot.HEX)
     status_text = "OK: Kaze HD + Collision"
+    
 func _load_sprites_from_data():
     if SData.HEX.length() < SData.W * SData.H * 8:
         status_text = "INFO: Data Sprite Kosong"
@@ -226,9 +227,9 @@ func _draw():
         else: hk = "h_down"
 
     if sprites.has(hk):
-        var tex: Texture = sprites[hk]
-        var sz := tex.get_size() * 0.75
-        var r := Rect2(player_pos.x - sz.x * 0.5, player_pos.y - sz.y, sz.x, sz.y)
+        var tex = sprites[hk]
+        var sz = tex.get_size() * 0.75
+        var r = Rect2(player_pos.x - sz.x * 0.5, player_pos.y - sz.y, sz.x, sz.y)
         draw_texture_rect(tex, r, false)
     else:
         draw_rect(Rect2(player_pos - Vector2(6, 16), Vector2(12, 16)), Color("38bdf8"))
