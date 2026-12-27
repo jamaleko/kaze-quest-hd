@@ -51,6 +51,7 @@ var game_won := false
 
 var hurt_t := 0.0
 var atk_t := 0.0
+var bow_t := 0.0
 var msg_text := ""
 var msg_t := 0.0
 
@@ -398,6 +399,7 @@ func _do_sword():
 func _do_bow():
     if arrows.size() >= max_arrows:
         return
+    bow_t = 0.15
     _play_sfx("bow")
     var aim := player_dir.normalized()
     arrows.append({"pos": player_pos + Vector2(0, -8) + aim * 8.0, "dir": aim, "life": 1.2})
@@ -527,6 +529,7 @@ func _process(delta: float):
         return
     if hurt_t > 0.0: hurt_t -= delta
     if atk_t > 0.0: atk_t -= delta
+    if bow_t > 0.0: bow_t -= delta
     if msg_t > 0.0: msg_t -= delta
 
     var mv := touch_dir
@@ -750,8 +753,9 @@ func _draw():
 
     var btn_styles := {
         "ATK": {"label": "A", "col": Color("dc2626"), "hi": Color("f87171"), "ring": Color("fecaca"), "pressed": atk_t > 0.0},
-        "BOW": {"label": "B", "col": Color("2563eb"), "hi": Color("60a5fa"), "ring": Color("bfdbfe"), "pressed": arrows.size() > 0}
+        "BOW": {"label": "B", "col": Color("2563eb"), "hi": Color("60a5fa"), "ring": Color("bfdbfe"), "pressed": bow_t > 0.0}
     }
+
     for k in ["ATK", "BOW"]:
         var r: Rect2 = btns[k]
         var c := r.position + r.size * 0.5
