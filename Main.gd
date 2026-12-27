@@ -176,8 +176,8 @@ func _dpad(p: Vector2) -> Vector2:
     if btns["LEFT"].has_point(p): return Vector2.LEFT
     if btns["RIGHT"].has_point(p): return Vector2.RIGHT
     return Vector2.ZERO
-
-func _process(delta):
+    
+func _process(delta: float):
     anim_t += delta
     var mv := touch_dir
     if Input.is_action_pressed("ui_up"): mv.y -= 1
@@ -189,10 +189,10 @@ func _process(delta):
     if is_moving:
         mv = mv.normalized()
         player_dir = mv
-        var nx := player_pos.x + mv.x * player_speed * delta
+        var nx: float = player_pos.x + mv.x * player_speed * delta
         if not _blocked(nx, player_pos.y):
             player_pos.x = nx
-        var ny := player_pos.y + mv.y * player_speed * delta
+        var ny: float = player_pos.y + mv.y * player_speed * delta
         if not _blocked(player_pos.x, ny):
             player_pos.y = ny
     update()
