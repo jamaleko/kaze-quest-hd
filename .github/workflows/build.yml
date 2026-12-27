@@ -45,11 +45,11 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Generate SpriteData.gd & Split HD MapData
+      - name: Generate SpriteData.gd, MapData & SFX WAV
         run: |
           python3 - << 'EOF'
           from PIL import Image
-          import zlib, struct, os
+          import zlib, struct, wave, math, random, os
 
           CELL = 32
           COLS, ROWS = 4, 2
@@ -144,6 +144,20 @@ jobs:
                   with open(fn, "w") as f:
                       f.write("extends Reference\nconst W := 320\nconst H := 90\nconst HEX := \"\"\n")
 
+          os.makedirs("assets", exist_ok=True)
+          def save_wav(path, samples, rate=22050):
+              with wave.open(path, "w") as w:
+                  w.setnchannels(1)
+                  w.setsampwidth(2)
+                  w.setframerate(rate)
+                  frames = b"".join(struct.pack("<h", max(-32767, min(32767, int(s * 32767)))) for s in samples)
+                  w.writeframes(frames)
+
+          save_wav("assets/slash.wav", [(random.uniform(-0.6, 0.6) * (1 - i/2600) + math.sin(2*math.pi*(520 - i*0.14)*i/22050)*0.3*(1 - i/2600)) for i in range(2600)])
+          save_wav("assets/bow.wav", [math.sin(2*math.pi*(260 + i*0.18)*i/22050) * 0.45 * (1 - i/2400) for i in range(2400)])
+          save_wav("assets/hit.wav", [(math.sin(2*math.pi*(180 - i*0.04)*i/22050)*0.5 + random.uniform(-0.3, 0.3)) * (1 - i/2800) for i in range(2800)])
+          save_wav("assets/hurt.wav", [(1.0 if math.sin(2*math.pi*(150 - (i//1500)*35)*i/22050) > 0 else -1.0) * 0.35 * (1 - i/4500) for i in range(4500)])
+
           w, h = 512, 512
           raw = bytearray()
           for y in range(h):
@@ -156,8 +170,9 @@ jobs:
               f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
           EOF
 
-      - name: Cek Error GDScript (Alarm Merah)
+      - name: Import Assets & Cek Error GDScript
         run: |
+          ./Godot_v3.5.3-stable_linux_headless.64 --no-window --quit || true
           ./Godot_v3.5.3-stable_linux_headless.64 --no-window --check-only -s res://Main.gd
 
       - name: Export Prototype APK
@@ -170,4 +185,3 @@ jobs:
         with:
           name: KazeQuestHD-Prototype-APK
           path: build/KazeQuestHD.apk
-
