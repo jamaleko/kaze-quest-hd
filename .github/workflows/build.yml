@@ -96,7 +96,6 @@ jobs:
                                           stack.append((nx, ny))
                           if cnt > 200:
                               boxes.append((x1, y1, x2 + 1, y2 + 1))
-
               mid_y = ph * 0.5
               top_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 < mid_y], key=lambda b: b[0])
               bot_row = sorted([b for b in boxes if (b[1] + b[3]) * 0.5 >= mid_y], key=lambda b: b[0])
@@ -157,6 +156,10 @@ jobs:
               f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
           EOF
 
+      - name: Cek Error GDScript (Alarm Merah)
+        run: |
+          ./Godot_v3.5.3-stable_linux_headless.64 --no-window --check-only -s res://Main.gd
+
       - name: Export Prototype APK
         run: |
           mkdir -p build
@@ -167,3 +170,4 @@ jobs:
         with:
           name: KazeQuestHD-Prototype-APK
           path: build/KazeQuestHD.apk
+
