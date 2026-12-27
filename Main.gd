@@ -65,10 +65,16 @@ func _show_msg(t: String):
     msg_text = t
     msg_t = 2.6
 
+func _alive_enemies() -> int:
+    var c := 0
+    for e in enemies:
+        if e["hp"] > 0:
+            c += 1
+    return c
+
 func _blocked(x: float, y: float) -> bool:
     if room_id == "m1":
         if x < 35.0 or x > 310.0 or y > 172.0: return true
-        if y < 22.0 and (x < 172.0 or x > 206.0): return true
         if y < 58.0 and (x < 172.0 or x > 206.0): return true
         if x > 48.0 and x < 104.0 and y > 44.0 and y < 114.0: return true
         if x > 102.0 and x < 140.0 and y > 76.0 and y < 94.0: return true
@@ -82,14 +88,35 @@ func _blocked(x: float, y: float) -> bool:
     if y > 174.0 and not (ex.has("DOWN") and x > 125.0 and x < 195.0): return true
     if x < 12.0 and not (ex.has("LEFT") and y > 55.0 and y < 145.0): return true
     if x > 308.0 and not (ex.has("RIGHT") and y > 55.0 and y < 145.0): return true
-    if room_id == "m2" and (x < 82.0 or x > 238.0): return true
+    if room_id == "m2" and (x < 118.0 or x > 205.0): return true
     if room_id == "m3" and y < 48.0 and (not seals["emerald"] or not seals["sun"]): return true
-    if room_id == "m4" and (y < 46.0 or y > 134.0) and (x < 125.0 or x > 195.0): return true
-    if room_id == "m6" and y > 148.0: return true
-    if room_id == "m9" and y < 36.0: return true
-    if room_id == "m10" and y < 34.0 and enemies.size() > 0: return true
-    if room_id == "m11" and y < 34.0: return true
+    # m4: Sungai tengah (x 135..185), hanya bisa lewat jembatan kayu (y 78..106)
+    if room_id == "m4":
+        if (y < 46.0 or y > 134.0) and (x < 125.0 or x > 195.0): return true
+        if x > 135.0 and x < 185.0 and (y < 78.0 or y > 106.0): return true
+    # m6: Air rawa (hanya daratan jalan, jembatan atas/kiri/kanan, batu pijakan & pulau altar)
+    if room_id == "m6":
+        if y > 162.0 or x < 24.0 or x > 296.0: return true
+        var on_top_bridge := (x > 144.0 and x < 176.0 and y < 66.0)
+        var on_mid_strip := (y >= 56.0 and y <= 78.0 and x > 45.0 and x < 275.0)
+        var on_side_paths := (y > 70.0 and y < 110.0 and ((x > 30.0 and x < 92.0) or (x > 228.0 and x < 290.0)))
+        var on_stones_altar := (x > 108.0 and x < 212.0 and y >= 72.0 and y <= 156.0)
+        if not (on_top_bridge or on_mid_strip or on_side_paths or on_stones_altar):
+            return true
+    # m9: Saluran air oasis kiri & kanan di kuil pasir
+    if room_id == "m9":
+        if y < 36.0: return true
+        if y > 44.0 and y < 122.0 and ((x > 74.0 and x < 108.0) or (x > 212.0 and x < 246.0)): return true
+        if y > 92.0 and y < 122.0 and ((x > 22.0 and x < 134.0) or (x > 186.0 and x < 298.0)): return true
+    # m10: Gerbang monolit atas terbuka begitu bos kalah (_alive_enemies() == 0)
+    if room_id == "m10":
+        if y < 44.0 and (_alive_enemies() > 0 or x < 142.0 or x > 178.0): return true
+    # m11: Kolam refleksi teratai di tengah bawah
+    if room_id == "m11":
+        if y < 34.0: return true
+        if x > 106.0 and x < 214.0 and y > 106.0 and y < 144.0: return true
     return false
+
 func _make_step_variant(src: Image, shift_left_leg: bool) -> Image:
     var w := src.get_width()
     var h := src.get_height()
@@ -289,6 +316,18 @@ func _do_bow():
     arrows.append({"pos": player_pos + Vector2(0, -8) + aim * 8.0, "dir": aim, "life": 1.2})
 
 func _input(ev):
+    if game_won:
+        if ev is InputEventScreenTouch and ev.pressed and Rect2(105, 134, 110, 22).has_point(ev.position):
+            game_won = false
+            opened_chests.clear()
+            seals = {"emerald": false, "sun": false}
+            player_max_hp = 6
+            player_hp = 6
+            sword_dmg = 1
+            max_arrows = 3
+            visited_rooms = {"m1": true}
+            _enter_room("m1", Vector2(160, 118))
+        return
     if ev is InputEventScreenTouch and ev.pressed:
         if btns["ATK"].has_point(ev.position):
             _do_sword()
@@ -315,10 +354,12 @@ func _dpad(p: Vector2) -> Vector2:
 
 func _check_room_events():
     var ex: Dictionary = room_exits.get(room_id, {})
-    if player_pos.y < 14.0 and ex.has("UP"):
-        var dst: Array = ex["UP"]
-        _enter_room(dst[0], dst[1])
-        return
+    var up_limit := 43.0 if room_id == "m10" else 14.0
+    if player_pos.y < up_limit and ex.has("UP"):
+        if room_id != "m10" or _alive_enemies() == 0:
+            var dst: Array = ex["UP"]
+            _enter_room(dst[0], dst[1])
+            return
     if player_pos.y > 175.0 and ex.has("DOWN"):
         var dst: Array = ex["DOWN"]
         _enter_room(dst[0], dst[1])
@@ -334,7 +375,7 @@ func _check_room_events():
     if room_id == "m3" and player_pos.y < 54.0 and (not seals["emerald"] or not seals["sun"]):
         if msg_t <= 0.2:
             _show_msg("Gerbang Terkunci: Butuh 2 Segel!")
-    if room_id == "m2" and not opened_chests.has("m2") and player_pos.distance_to(Vector2(114, 96)) < 16.0:
+    if room_id == "m2" and not opened_chests.has("m2") and player_pos.distance_to(Vector2(138, 96)) < 16.0:
         opened_chests["m2"] = true
         player_max_hp += 2
         player_hp = player_max_hp
@@ -350,15 +391,11 @@ func _check_room_events():
         sword_dmg = 2
         _play_sfx("bow")
         _show_msg("Peti: Pedang Api (2x Damage)!")
-    if room_id == "m11" and not game_won and player_pos.distance_to(Vector2(160, 62)) < 22.0:
+    if room_id == "m11" and not game_won and player_pos.distance_to(Vector2(160, 62)) < 24.0:
         game_won = true
         player_hp = player_max_hp
         _play_sfx("bow")
-        _show_msg("SELAMAT! Relik Angin Ditemukan!")
-    var alive_cnt := 0
-    for e in enemies:
-        if e["hp"] > 0:
-            alive_cnt += 1
+    var alive_cnt := _alive_enemies()
     if room_id == "m6" and alive_cnt == 0 and not seals["emerald"] and player_pos.distance_to(Vector2(160, 128)) < 22.0:
         seals["emerald"] = true
         _play_sfx("bow")
@@ -367,6 +404,7 @@ func _check_room_events():
         seals["sun"] = true
         _play_sfx("bow")
         _show_msg("SEGEL MATAHARI AKTIF! (2/2)")
+
 func _process(delta: float):
     anim_t += delta
     if hurt_t > 0.0: hurt_t -= delta
@@ -440,6 +478,7 @@ func _process(delta: float):
                 _enter_room("m1", Vector2(160, 118))
                 _show_msg("Kalah! Kembali ke Gerbang Awal")
     update()
+
 func _draw():
     if map_top != null and map_bot != null:
         draw_texture_rect(map_top, Rect2(0, 0, 320, 90), false)
@@ -447,12 +486,20 @@ func _draw():
     else:
         draw_rect(Rect2(0, 0, 320, 180), Color("2d5a27"))
 
-    var chest_spots := {"m2": Vector2(114, 96), "m5": Vector2(86, 86), "m7": Vector2(215, 76)}
+    var chest_spots := {"m2": Vector2(138, 96), "m5": Vector2(86, 86), "m7": Vector2(215, 76)}
     if chest_spots.has(room_id):
         var cp: Vector2 = chest_spots[room_id]
         var is_op := opened_chests.has(room_id)
-        draw_rect(Rect2(cp - Vector2(6, 5), Vector2(12, 9)), Color("78350f") if is_op else Color("d97706"))
-        draw_rect(Rect2(cp - Vector2(6, 5), Vector2(12, 9)), Color("fef08a"), false)
+        draw_rect(Rect2(cp + Vector2(-8, 3), Vector2(16, 4)), Color(0, 0, 0, 0.45))
+        draw_rect(Rect2(cp + Vector2(-7, -5), Vector2(14, 10)), Color("5c2d0c"))
+        draw_rect(Rect2(cp + Vector2(-6, -1), Vector2(12, 5)), Color("92400e"))
+        if is_op:
+            draw_rect(Rect2(cp + Vector2(-6, -5), Vector2(12, 4)), Color("1c1917"))
+            draw_rect(Rect2(cp + Vector2(-7, -8), Vector2(14, 3)), Color("b45309"))
+        else:
+            draw_rect(Rect2(cp + Vector2(-6, -5), Vector2(12, 4)), Color("d97706"))
+            draw_rect(Rect2(cp + Vector2(-1.5, -2.5), Vector2(3, 4)), Color("fde047"))
+        draw_rect(Rect2(cp + Vector2(-7, -5), Vector2(14, 10)), Color("facc15"), false)
 
     for e in enemies:
         if e["hp"] <= 0:
@@ -570,4 +617,34 @@ func _draw():
         draw_arc(c + off, rad - 0.5, 0.0, TAU, 24, st["ring"], 1.5)
         draw_set_transform(c + off + Vector2(-3.5, 4.0), 0.0, Vector2(0.85, 0.85))
         draw_string(ui_font, Vector2.ZERO, st["label"], Color.white)
+        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+    
+    if game_won:
+        var fade := clamp(anim_t * 0.5, 0.0, 0.72)
+        draw_rect(Rect2(0, 0, 320, 180), Color(0.04, 0.03, 0.08, fade))
+        # Cahaya suci dari relik langit
+        var pulse := 28.0 + sin(anim_t * 4.0) * 5.0
+        draw_circle(Vector2(160, 42), pulse, Color(1.0, 0.92, 0.55, 0.25))
+        draw_circle(Vector2(160, 42), pulse * 0.55, Color(1.0, 0.98, 0.85, 0.45))
+        # Bingkai panel sinematik emas
+        draw_rect(Rect2(34, 24, 252, 138), Color(0.08, 0.07, 0.14, 0.92))
+        draw_rect(Rect2(34, 24, 252, 138), Color("facc15"), false)
+        draw_rect(Rect2(37, 27, 246, 132), Color("d97706"), false)
+        # Judul & Cerita Sinematik
+        draw_set_transform(Vector2(76, 46), 0.0, Vector2(0.85, 0.85))
+        draw_string(ui_font, Vector2.ZERO, "KAZE QUEST HD - TAMAT!", Color("fde047"))
+        draw_set_transform(Vector2(48, 66), 0.0, Vector2(0.55, 0.55))
+        draw_string(ui_font, Vector2.ZERO, "Dua Segel Kuno telah menyatu di Teras Langit.", Color.white)
+        draw_set_transform(Vector2(48, 80), 0.0, Vector2(0.55, 0.55))
+        draw_string(ui_font, Vector2.ZERO, "Relik Kristal Angin berhasil diselamatkan dan", Color.white)
+        draw_set_transform(Vector2(48, 94), 0.0, Vector2(0.55, 0.55))
+        draw_string(ui_font, Vector2.ZERO, "kedamaian kembali menyinari seluruh lembah!", Color("bae6fd"))
+        draw_set_transform(Vector2(66, 116), 0.0, Vector2(0.58, 0.58))
+        draw_string(ui_font, Vector2.ZERO, "Ruangan Dijelajahi: " + str(visited_rooms.size()) + " / 11", Color("86efac"))
+        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+        # Tombol Main Lagi
+        draw_rect(Rect2(105, 134, 110, 22), Color("d97706"))
+        draw_rect(Rect2(105, 134, 110, 22), Color("fef08a"), false)
+        draw_set_transform(Vector2(128, 149), 0.0, Vector2(0.7, 0.7))
+        draw_string(ui_font, Vector2.ZERO, "MAIN LAGI", Color.white)
         draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
