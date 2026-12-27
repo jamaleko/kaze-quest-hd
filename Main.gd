@@ -140,7 +140,23 @@ func _load_sprites_from_data():
     if raw_cells.has("h_up"):
         sprites["h_up_w1"] = _to_tex(_make_step_variant(raw_cells["h_up"], true))
         sprites["h_up_w2"] = _to_tex(_make_step_variant(raw_cells["h_up"], false))
+        
+func _setup_color_grade():
+    var mod := CanvasModulate.new()
+    mod.color = Color(1.06, 1.03, 0.92, 1.0)
+    add_child(mod)
 
+    var env := Environment.new()
+    env.background_mode = Environment.BG_CANVAS
+    env.adjustment_enabled = true
+    env.adjustment_brightness = 1.15
+    env.adjustment_contrast = 1.18
+    env.adjustment_saturation = 1.25
+
+    var we := WorldEnvironment.new()
+    we.environment = env
+    add_child(we)
+    
 func _ready():
     var c := Control.new()
     ui_font = c.get_font("font")
@@ -153,6 +169,7 @@ func _ready():
     btns["RIGHT"] = Rect2(51, 133, 20, 20)
     _load_map()
     _load_sprites_from_data()
+    _setup_color_grade()
 
 func _notification(what):
     if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
