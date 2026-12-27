@@ -124,6 +124,7 @@ jobs:
           with open("SpriteData.gd", "w") as f:
               f.write("\n".join(lines) + "\n")
 
+          os.makedirs("maps", exist_ok=True)
           def write_map_part(fname, img_part):
               w_p, h_p = img_part.size
               px = img_part.load()
@@ -135,14 +136,28 @@ jobs:
               with open(fname, "w") as f:
                   f.write(f"extends Reference\nconst W := {w_p}\nconst H := {h_p}\nconst HEX := \"{''.join(mbuf)}\"\n")
 
-          if os.path.exists("assets/map_grassland.png"):
-              mraw = Image.open("assets/map_grassland.png").convert("RGB").resize((320, 180), Image.NEAREST)
-              write_map_part("MapTop.gd", mraw.crop((0, 0, 320, 90)))
-              write_map_part("MapBot.gd", mraw.crop((0, 90, 320, 180)))
-          else:
-              for fn in ["MapTop.gd", "MapBot.gd"]:
-                  with open(fn, "w") as f:
-                      f.write("extends Reference\nconst W := 320\nconst H := 90\nconst HEX := \"\"\n")
+          map_files = [
+              ("m1", "assets/map_grassland.png"),
+              ("m2", "assets/map_pass.png"),
+              ("m3", "assets/map_crossroads.png"),
+              ("m4", "assets/map_forest1.png"),
+              ("m5", "assets/map_forest2.png"),
+              ("m6", "assets/map_swamp.png"),
+              ("m7", "assets/map_desert1.png"),
+              ("m8", "assets/map_desert2.png"),
+              ("m9", "assets/map_temple.png"),
+              ("m10", "assets/map_boss.png"),
+              ("m11", "assets/map_sanctuary.png"),
+          ]
+          for mid, mpath in map_files:
+              if os.path.exists(mpath):
+                  mraw = Image.open(mpath).convert("RGB").resize((320, 180), Image.NEAREST)
+                  write_map_part(f"maps/{mid}_top.gd", mraw.crop((0, 0, 320, 90)))
+                  write_map_part(f"maps/{mid}_bot.gd", mraw.crop((0, 90, 320, 180)))
+              else:
+                  for suf in ["top", "bot"]:
+                      with open(f"maps/{mid}_{suf}.gd", "w") as f:
+                          f.write("extends Reference\nconst W := 320\nconst H := 90\nconst HEX := \"\"\n")
 
           os.makedirs("assets", exist_ok=True)
           def save_wav(path, samples, rate=22050):
