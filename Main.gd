@@ -20,6 +20,20 @@ var touch_dir := Vector2.ZERO
 var btns := {}
 var ui_font: Font
 
+var player_hp := 6
+var player_max_hp := 6
+var hurt_t := 0.0
+var atk_t := 0.0
+var arrows := []
+var enemies := []
+
+func _spawn_enemies():
+    enemies = [
+        {"type": "liz", "pos": Vector2(188, 66), "hp": 3, "spd": 26.0, "dir": Vector2.DOWN, "ai_t": 0.0, "hit_t": 0.0},
+        {"type": "slime", "pos": Vector2(138, 128), "hp": 2, "spd": 20.0, "dir": Vector2.RIGHT, "ai_t": 0.5, "hit_t": 0.0},
+        {"type": "bat", "pos": Vector2(248, 86), "hp": 2, "spd": 38.0, "dir": Vector2.LEFT, "ai_t": 1.0, "hit_t": 0.0}
+    ]
+
 func _blocked(x: float, y: float) -> bool:
     if x < 35.0 or x > 310.0 or y < 24.0 or y > 172.0:
         return true
@@ -167,16 +181,43 @@ func _ready():
     btns["DOWN"] = Rect2(31, 153, 20, 20)
     btns["LEFT"] = Rect2(11, 133, 20, 20)
     btns["RIGHT"] = Rect2(51, 133, 20, 20)
+    btns["ATK"] = Rect2(284, 140, 24, 24)
+    btns["BOW"] = Rect2(252, 148, 22, 22)
     _load_map()
     _load_sprites_from_data()
     _setup_color_grade()
+    _spawn_enemies()
 
 func _notification(what):
     if what == MainLoop.NOTIFICATION_WM_GO_BACK_REQUEST:
         get_tree().quit()
 
+func _do_sword():
+    if atk_t > 0.0:
+        return
+    atk_t = 0.25
+    var aim := player_dir.normalized()
+    var hit_center := player_pos + Vector2(0, -8) + aim * 16.0
+    for e in enemies:
+        if e["hp"] > 0 and hit_center.distance_to(e["pos"] + Vector2(0, -8)) < 20.0:
+            e["hp"] -= 1
+            e["hit_t"] = 0.2
+            e["pos"] += aim * 10.0
+
+func _do_bow():
+    if arrows.size() >= 3:
+        return
+    var aim := player_dir.normalized()
+    arrows.append({"pos": player_pos + Vector2(0, -8) + aim * 8.0, "dir": aim, "life": 1.2})
+
 func _input(ev):
     if ev is InputEventScreenTouch and ev.pressed:
+        if btns["ATK"].has_point(ev.position):
+            _do_sword()
+            return
+        if btns["BOW"].has_point(ev.position):
+            _do_bow()
+            return
         var d := _dpad(ev.position)
         if d != Vector2.ZERO:
             dpad_id = ev.index
@@ -193,9 +234,12 @@ func _dpad(p: Vector2) -> Vector2:
     if btns["LEFT"].has_point(p): return Vector2.LEFT
     if btns["RIGHT"].has_point(p): return Vector2.RIGHT
     return Vector2.ZERO
-    
+
 func _process(delta: float):
     anim_t += delta
+    if hurt_t > 0.0: hurt_t -= delta
+    if atk_t > 0.0: atk_t -= delta
+
     var mv := touch_dir
     if Input.is_action_pressed("ui_up"): mv.y -= 1
     if Input.is_action_pressed("ui_down"): mv.y += 1
@@ -212,14 +256,70 @@ func _process(delta: float):
         var ny: float = player_pos.y + mv.y * player_speed * delta
         if not _blocked(player_pos.x, ny):
             player_pos.y = ny
-    update()
 
+    for a in arrows:
+        a["life"] -= delta
+        a["pos"] += a["dir"] * 170.0 * delta
+        if _blocked(a["pos"].x, a["pos"].y + 8):
+            a["life"] = 0.0
+        for e in enemies:
+            if e["hp"] > 0 and a["life"] > 0.0 and a["pos"].distance_to(e["pos"] + Vector2(0, -8)) < 14.0:
+                e["hp"] -= 1
+                e["hit_t"] = 0.2
+                a["life"] = 0.0
+    var alive_arrows := []
+    for a in arrows:
+        if a["life"] > 0.0:
+            alive_arrows.append(a)
+    arrows = alive_arrows
+
+    for e in enemies:
+        if e["hp"] <= 0:
+            continue
+        if e["hit_t"] > 0.0:
+            e["hit_t"] -= delta
+        e["ai_t"] -= delta
+        var to_p: Vector2 = player_pos - e["pos"]
+        if to_p.length() < 75.0:
+            e["dir"] = to_p.normalized()
+        elif e["ai_t"] <= 0.0:
+            e["ai_t"] = 1.4
+            var dirs := [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT, Vector2.ZERO]
+            e["dir"] = dirs[randi() % dirs.size()]
+        var enx: float = e["pos"].x + e["dir"].x * e["spd"] * delta
+        var eny: float = e["pos"].y + e["dir"].y * e["spd"] * delta
+        if e["type"] == "bat" or not _blocked(enx, e["pos"].y):
+            e["pos"].x = clamp(enx, 36.0, 308.0)
+        if e["type"] == "bat" or not _blocked(e["pos"].x, eny):
+            e["pos"].y = clamp(eny, 26.0, 170.0)
+        if hurt_t <= 0.0 and e["pos"].distance_to(player_pos) < 12.0:
+            player_hp -= 1
+            hurt_t = 0.9
+            if player_hp <= 0:
+                player_hp = player_max_hp
+                player_pos = Vector2(160, 118)
+                _spawn_enemies()
+    update()
 func _draw():
     if map_top != null and map_bot != null:
         draw_texture_rect(map_top, Rect2(0, 0, 320, 90), false)
         draw_texture_rect(map_bot, Rect2(0, 90, 320, 90), false)
     else:
         draw_rect(Rect2(0, 0, 320, 180), Color("2d5a27"))
+
+    for e in enemies:
+        if e["hp"] <= 0:
+            continue
+        draw_rect(Rect2(e["pos"] + Vector2(-5, -2), Vector2(10, 3)), Color(0, 0, 0, 0.4))
+        var ek: String = e["type"]
+        if ek == "liz":
+            ek = "liz_walk" if int(anim_t * 6.0) % 2 == 1 else "liz_idle"
+        var bob := sin(anim_t * 8.0) * 2.0 if e["type"] == "bat" else 0.0
+        var col := Color(1, 0.3, 0.3) if e["hit_t"] > 0.0 else Color.white
+        if sprites.has(ek):
+            var etex = sprites[ek]
+            var esz = etex.get_size() * 0.72
+            draw_texture_rect(etex, Rect2(e["pos"].x - esz.x * 0.5, e["pos"].y - esz.y - bob, esz.x, esz.y), false, col)
 
     draw_rect(Rect2(player_pos + Vector2(-6, -2), Vector2(12, 4)), Color(0, 0, 0, 0.45))
 
@@ -230,8 +330,7 @@ func _draw():
         elif phase == 1: hk = "h_side_w1"
         elif phase == 3: hk = "h_side_w2"
         else: hk = "h_side"
-        if player_dir.x < 0:
-            hk += "_l"
+        if player_dir.x < 0: hk += "_l"
     elif player_dir.y < 0:
         if not is_moving: hk = "h_up"
         elif phase == 1: hk = "h_up_w1"
@@ -243,18 +342,26 @@ func _draw():
         elif phase == 3: hk = "h_down_w2"
         else: hk = "h_down"
 
+    var pcol := Color(1, 0.4, 0.4, 0.7) if hurt_t > 0.0 and int(anim_t * 20.0) % 2 == 0 else Color.white
     if sprites.has(hk):
         var tex = sprites[hk]
         var sz = tex.get_size() * 0.75
-        var r = Rect2(player_pos.x - sz.x * 0.5, player_pos.y - sz.y, sz.x, sz.y)
-        draw_texture_rect(tex, r, false)
-    else:
-        draw_rect(Rect2(player_pos - Vector2(6, 16), Vector2(12, 16)), Color("38bdf8"))
+        draw_texture_rect(tex, Rect2(player_pos.x - sz.x * 0.5, player_pos.y - sz.y, sz.x, sz.y), false, pcol)
 
-    for k in ["UP", "DOWN", "LEFT", "RIGHT"]:
+    if atk_t > 0.0:
+        var sc := player_pos + Vector2(0, -8) + player_dir.normalized() * 14.0
+        draw_circle(sc, 10.0, Color(1.0, 0.95, 0.6, 0.55))
+
+    for a in arrows:
+        draw_line(a["pos"], a["pos"] - a["dir"] * 8.0, Color("fef08a"), 2.0)
+
+    for i in range(player_max_hp / 2):
+        var hx := 8 + i * 12
+        var hp_val := player_hp - i * 2
+        var hc := Color("ef4444") if hp_val >= 2 else (Color("f97316") if hp_val == 1 else Color(0.2, 0.2, 0.2, 0.7))
+        draw_rect(Rect2(hx, 6, 9, 7), hc)
+        draw_rect(Rect2(hx, 6, 9, 7), Color.white, false)
+
+    for k in ["UP", "DOWN", "LEFT", "RIGHT", "ATK", "BOW"]:
         draw_rect(btns[k], Color(1, 1, 1, 0.25))
-        draw_rect(btns[k], Color(1, 1, 1, 0.6), false)
-
-    draw_set_transform(Vector2(8, 14), 0.0, Vector2(0.55, 0.55))
-    draw_string(ui_font, Vector2.ZERO, status_text, Color.white)
-    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+        draw_rect(btns[k], Color(1, 1, 1, 0.65), false)
