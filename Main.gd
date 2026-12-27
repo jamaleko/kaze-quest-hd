@@ -30,7 +30,7 @@ var sfx := {}
 
 func _load_sfx():
     for k in ["slash", "bow", "hit", "hurt"]:
-        var path := "res://assets/" + k + ".wav"
+        var path: String = "res://assets/" + str(k) + ".wav"
         if ResourceLoader.exists(path):
             var p := AudioStreamPlayer.new()
             p.stream = load(path)
