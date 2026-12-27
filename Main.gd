@@ -93,8 +93,7 @@ func _load_map():
         return
     map_top = _decode_rgb(MTop.W, MTop.H, MTop.HEX)
     map_bot = _decode_rgb(MBot.W, MBot.H, MBot.HEX)
-    status_text = "OK: Kaze HD 320x180"
-
+    status_text = "OK: Kaze HD + Collision"
 func _load_sprites_from_data():
     if SData.HEX.length() < SData.W * SData.H * 8:
         status_text = "INFO: Data Sprite Kosong"
@@ -142,7 +141,9 @@ func _load_sprites_from_data():
         sprites["h_up_w2"] = _to_tex(_make_step_variant(raw_cells["h_up"], false))
 
 func _ready():
-    ui_font = Control.new().get_font("font")
+    var c := Control.new()
+    ui_font = c.get_font("font")
+    c.free()
     get_tree().set_auto_accept_quit(false)
     get_tree().set_quit_on_go_back(false)
     btns["UP"] = Rect2(31, 113, 20, 20)
